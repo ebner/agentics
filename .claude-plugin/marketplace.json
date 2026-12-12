@@ -23,6 +23,11 @@
       "name": "socratic-tutor",
       "source": "./plugins/socratic-tutor",
       "description": "Strict Socratic tutor that teaches a topic to mastery — diagnostic placement, a 0-5 skill map saved between sessions, one question at a time, spaced review across days, and a final assessment. A portable SKILL.md that also runs in Hermes Agent, OpenClaw and Codex CLI"
+    },
+    {
+      "name": "patchday",
+      "source": "./plugins/patchday",
+      "description": "Security patch day for any stack — triage and merge Dependabot/Renovate PRs, find the CVE fixes no PR covers (dev dependencies, stale pins, lagging base images, end-of-life lines), verify with the project's own gates, then cut and deploy a hotfix release"
     }
   ]
 }
