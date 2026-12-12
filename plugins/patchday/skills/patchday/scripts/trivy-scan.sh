@@ -5,7 +5,8 @@
 #                                               included unless --prod-only
 #   trivy-scan.sh image <image-ref>...          OS packages + language packages in images
 #
-# Environment: TRIVY_IMAGE (default aquasec/trivy:0.70.0 — pin a digest in CI),
+# Environment: TRIVY_IMAGE (default: Trivy 0.70.0 pinned by digest; override with another
+#              digest-pinned ref, never a bare tag: Trivy tags have been rewritten upstream),
 #              TRIVY_SEVERITY (default HIGH,CRITICAL), TRIVY_CACHE (default ~/.cache/trivy).
 # Prints one line per distinct (package, installed, fixed) with the CVE ids, and only
 # findings that HAVE a fixed version (--ignore-unfixed): this lists what a rebuild or a bump
@@ -17,7 +18,7 @@
 # Scan a clean export (`git archive HEAD | tar -x -C <dir>`) rather than a checkout: build
 # output, node_modules and nested worktrees otherwise add findings that do not ship.
 set -uo pipefail
-IMG="${TRIVY_IMAGE:-aquasec/trivy:0.70.0}"
+IMG="${TRIVY_IMAGE:-aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e}"
 SEV="${TRIVY_SEVERITY:-HIGH,CRITICAL}"
 CACHE="${TRIVY_CACHE:-$HOME/.cache/trivy}"
 mkdir -p "$CACHE"
@@ -39,15 +40,21 @@ case "$MODE" in
     ;;
   image)
     [[ $# -gt 0 ]] || { echo "usage: trivy-scan.sh image <image-ref>..." >&2; exit 2; }
-    rc=0
+    # The host's Docker pulls the image (with the host's registry login) and exports it to a
+    # tarball; the Trivy container reads only that tarball. It never gets the Docker socket or
+    # registry credentials.
+    rc=0; TAR_DIR="$(mktemp -d)"; trap 'rm -rf "$TAR_DIR"' EXIT
     for ref in "$@"; do
       echo "== image $ref"
-      docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-        -v "$CACHE:/root/.cache/trivy" \
-        ${DOCKER_CONFIG_MOUNT:+-v "$HOME/.docker/config.json:/root/.docker/config.json:ro"} \
-        "$IMG" image --scanners vuln --severity "$SEV" --ignore-unfixed \
-        --skip-version-check --format json -q "$ref" | summarize
+      if ! docker image inspect "$ref" >/dev/null 2>&1 && ! docker pull -q "$ref" >/dev/null; then
+        echo "  cannot pull $ref" >&2; rc=2; continue
+      fi
+      docker save "$ref" -o "$TAR_DIR/image.tar" || { rc=2; continue; }
+      docker run --rm -v "$TAR_DIR:/in:ro" -v "$CACHE:/root/.cache/trivy" \
+        "$IMG" image --input /in/image.tar --scanners vuln --severity "$SEV" --ignore-unfixed \
+        --skip-version-check --format json -q | summarize
       r=$?; [[ $r -gt $rc ]] && rc=$r
+      rm -f "$TAR_DIR/image.tar"
     done
     exit $rc
     ;;
