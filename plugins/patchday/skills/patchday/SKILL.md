@@ -28,12 +28,30 @@ result as a release. The repository's own rules win over this skill everywhere t
 its instruction files decide branch names, merge style, commit-message rules, which gates run,
 and whether you may push.
 
-**Done means:** every open dependency PR is merged, deferred with a reason, or closed with a
-reason. No HIGH or CRITICAL advisory with a fixed version is left in production dependencies or
-in the images the project ships, unless it is recorded as an accepted exception with a reason.
-The project's gates passed on the exact commit that was released. The release is tagged, and if
-the user asked for it, deployed and health-checked. The final report says which of these
-happened, citing evidence (command output, run ids, tag names) and never recollection.
+**Done means:**
+
+- Every open dependency PR is merged, deferred with a reason, or closed with a reason.
+- No HIGH or CRITICAL advisory with a fixed version is left in production dependencies or in the
+  images the project ships, unless it is recorded as an accepted exception with a reason.
+- The project's gates passed on the sweep branch's final commit, and the integration-branch
+  merge commit has the same tree (`git diff --quiet <sweep-tip> <merge-commit>` exits 0) or the
+  gates were re-run on it. Any commit-keyed release gate passed on the commit the release
+  command ran on.
+- The release is tagged and, if the user asked for it, deployed and health-checked.
+
+The final report says which of these happened. Read each claim from a recorded artifact: the
+exit status and last output lines of each gate, appended to `<scratch>/patchday-evidence.md`
+as it finishes (`<scratch>` is the session's scratch or temp directory); `gh run view <id>
+--json conclusion` for CI runs; `git tag --points-at <commit>` for the tag. Never report from
+recollection.
+
+## Scripts
+
+Locate this skill's scripts directory once:
+`find ~/.claude -path '*/skills/patchday/scripts/detect-stack.sh' -print -quit 2>/dev/null`.
+Write the printed directory as an absolute path in place of `<scripts>` in every script command
+this skill and its reference files name; shell variables do not persist between Bash calls.
+`scripts/` without `<scripts>` always means the target repository's own scripts.
 
 ## Autonomy and stopping points
 
@@ -43,28 +61,39 @@ job once. Stop and ask with AskUserQuestion **only** at these gates, and skip a 
 user's request already answered it (for example "merge them, cut a release and deploy it"
 answers gates 4, 5 and 6):
 
-1. **Framework or runtime line changes.** A minor or major jump of an application framework or
-   language runtime (Spring Boot 4.1 → 4.2, Django 5 → 6, Node 24 → 26, Java, Python, Go
-   toolchain), or of a server the deployment runs (database, proxy, broker). Offer the newest
-   patch of the current line as the alternative, with its release date.
-2. **Breaking image or tool majors** whose release notes or image contents show removed
-   commands, renamed environment variables or changed defaults, especially for services CI
-   never starts.
+1. **Framework, runtime or deployed-server line changes.** A minor or major jump of an
+   application framework or language runtime (Spring Boot 4.1 → 4.2, Django 5 → 6, Node 24 → 26,
+   Java, Python, Go toolchain), or of a server the deployment runs (database, proxy, broker).
+   Offer the newest patch of the current line as the alternative, with its release date.
+2. **Breaking majors** of a library, tool or image: the release notes or image contents show
+   removed APIs or commands, renamed environment variables or configuration keys, or changed
+   defaults this repository uses, especially for services CI never starts.
 3. **Accepting an advisory** in a production dependency or a shipped image instead of fixing it.
-   Development-only exceptions need no gate, but they need the written reason (§4).
+   Development-only exceptions need no gate, but they need the written reason (phase 4,
+   Accepted exceptions).
 4. **Pushing** to any shared branch (the integration branch, the release branch, tags), unless
    the request or the repository's instructions already authorize it for this task.
-5. **Cutting the release:** its version and type (patch vs. minor) when the content makes the
-   choice non-obvious, for example when a framework minor rides along.
+5. **Cutting the release:** its version and type (patch vs. minor), and the sweep's base branch
+   (phase 4), when the content makes the choice non-obvious, for example when a framework minor
+   rides along.
 6. **Deploying to production**, and any direct access to a production host (SSH, database). Use
    the repository's deploy workflow or script; never improvise a deploy path.
-7. **Closing a PR without merging it.**
+7. **Closing a PR without merging it**, except a PR superseded by a merged PR that moves the
+   same package to a higher version: close that one with the comment "Superseded by #N" without
+   asking.
 
 Ask at most four questions per AskUserQuestion call, each with a recommended option first. Put
 the evidence that decides it into the question itself.
 
 Correct an earlier statement only when the error changes the user's decisions: one sentence,
 then continue.
+
+## Long-running commands
+
+Run any command that can exceed 10 minutes (full test suites, end-to-end suites, image builds,
+`gh run watch`) in the background and wait on its exit status, using the launch pattern the
+repository's operations notes name if they name one. Never run two builds of the same checkout
+or worktree at once.
 
 ## Order of work
 
@@ -74,15 +103,15 @@ the final tree), 6 before 7 (release from verified, pushed state).
 
 ### 1. Orient (read-only)
 
-- Run `scripts/detect-stack.sh <repo>` (locate it with
-  `find ~/.claude -path '*/patchday/scripts/detect-stack.sh' -print -quit`). It lists
-  forge and branches, instruction files, ecosystems with lockfiles, images with their pinning
-  style, Dependabot/Renovate config, scanners already in CI, and release/deploy entry points.
+- Run `<scripts>/detect-stack.sh <repo>`. It lists forge and branches, instruction files,
+  ecosystems with lockfiles, images with their pinning style, Dependabot/Renovate config,
+  scanners already in CI, and release/deploy entry points.
 - Read every instruction file it lists (AGENTS.md, CLAUDE.md, CONTRIBUTING.md, release and
-  operations docs, `.claude/commands/*release*`). Extract: the integration branch, the merge
-  style (squash, `--no-ff`, rebase), commit-message rules and hooks, push permission, the local
-  gates, the release command and its gates, the deploy command, and recorded traps (pairs of
-  dependencies that must move together, contract files that regenerate after a library bump).
+  operations docs, `.claude/commands/*release*`). Extract: the integration branch, the release
+  branch, the merge style (squash, `--no-ff`, rebase), commit-message rules and hooks, push
+  permission, the local gates, the release command and its gates, the deploy command, and
+  recorded traps (pairs of dependencies that must move together, contract files that regenerate
+  after a library bump).
 - Read the previous release's changelog entry and the release script's usage line.
 
 ### 2. Inventory and scan
@@ -92,9 +121,9 @@ ecosystem and the traps each one has.
 
 - **Open dependency PRs:** `gh pr list --state open --search "author:app/dependabot"` and the
   same for `app/renovate`, plus dated dependency branches (`deps/*`). For each: the files
-  changed, the version jump (patch / minor / major), the CI state. Treat red CI on a PR older
-  than about a week as unknown, not as failed: job logs expire and the base has moved. The
-  local verification in phase 5 is what counts.
+  changed, the version jump (patch / minor / major), the CI state. Treat red CI on a PR whose
+  last CI run is more than 7 days old as unknown, not as failed: job logs expire and the base has
+  moved. The local verification in phase 5 is what counts.
 - **Forge security alerts:** `gh api 'repos/{owner}/{repo}/dependabot/alerts?state=open&per_page=100'`
   (severity, package, manifest, scope, first patched version). A 403 means the feature is off;
   say so and rely on the scanners.
@@ -111,29 +140,43 @@ ecosystem and the traps each one has.
   (proxy, database, language runtime, base distribution). Use the vendor's release or
   deprecation page.
 
-Up to three research subagents may run at once for release-note reading (one question set per
-agent, URLs named). Inventory and scanning stay with you.
+Up to three research subagents may run at once, for release-note reading only. Launch each with
+one Agent call (general-purpose type), all calls in the same message. Give each one question
+set and the URLs to read; each returns the breaking changes that touch this repository, with a
+source link per item. Inventory, scanning, merging and every git or forge write stay with you.
 
 ### 3. Triage and decide
 
-Classify each PR and each uncovered finding with `reference/triage.md`, then resolve every gate
-the classification raises in one AskUserQuestion round. Defer only what a gate decision defers,
-and record each deferral with its reason for the report.
+Classify each PR and each uncovered finding with `reference/triage.md`. Raise every gate the
+classification produces, in as few AskUserQuestion calls as the four-question limit allows. In a
+scan-only run (`/patchday:run --scan-only`), ask nothing: list each gate as an open question,
+with its recommended answer, in the report, and stop after this phase. Defer only what a gate
+decision defers, and record each deferral with its reason for the report.
 
 ### 4. Integrate on a sweep branch
 
-Work in a worktree or branch cut from the current integration branch (`deps/sweep-YYYY-MM`),
-never in the user's checkout.
+Decide the base before cutting: run `git fetch origin` and
+`git log <last-tag>..origin/<integration-branch> --oneline`.
 
-- **Merge each PR's head commit** (`git merge --no-ff origin/<pr-branch>`), one at a time. When
-  the integration branch is later pushed with those commits reachable, the forge marks each PR
-  as merged, so no manual closing is needed. For a repository whose rule is squash merges
-  through the forge, merge the PRs on the forge instead, one at a time, after the local
-  verification of the combined set has passed.
+- If it lists only dependency, changelog, documentation and release-bookkeeping commits, cut
+  `deps/sweep-YYYY-MM` from `origin/<integration-branch>` in a separate worktree.
+- Otherwise cut it from the release branch at `<last-tag>`, and include that choice in the gate
+  5 question unless gate 5 is already answered. On that base, cherry-pick each PR's own commits
+  (`git cherry-pick $(git merge-base origin/<integration-branch> origin/<pr-branch>)..origin/<pr-branch>`)
+  instead of merging its head; the PR heads reach the integration branch in the back-merge after
+  the release.
+
+Then:
+
+- **On an integration-branch base, merge each PR's head commit** (`git merge --no-ff
+  origin/<pr-branch>`), one at a time. When the integration branch is later pushed with those
+  commits reachable, the forge marks each PR as merged, so no manual closing is needed. For a
+  repository whose rule is squash merges through the forge, merge the PRs on the forge instead,
+  one at a time, after the local verification of the combined set has passed.
 - **Conflicts between bumps** of neighbouring lines (version properties, image tags):
-  `scripts/reapply-pr-lines.py origin/<pr-branch>` takes our side and replays the PR's own line
-  edits, then `git commit --no-edit`. Lockfile conflicts are never hand-merged: take ours and
-  regenerate with the package manager.
+  `python3 <scripts>/reapply-pr-lines.py origin/<pr-branch>` takes our side and replays the PR's
+  own line edits hunk by hunk, then `git commit --no-edit`. Lockfile conflicts are never
+  hand-merged: take ours and regenerate with the package manager.
 - **Fix-ups the bumps need,** each verified by a gate or a smoke test: paired bumps, renamed
   configuration properties, regenerated API contracts and clients, tests that relied on a
   transitive dependency the bump removed, stale pins removed or raised, and compose/manifest
@@ -148,53 +191,65 @@ never in the user's checkout.
   `.trivyignore`, suppression XML, `osv-scanner.toml`). Each entry carries its own comment with
   the package and dependency path, severity, dev or production, why it is not exploitable here,
   a link, and when to revisit.
-- **Changelog:** `[Unreleased]` gets a `Security` section naming each fixed advisory class and
-  the user-visible version moves. Infrastructure-only moves go under `Changed`. Documentation
-  that names a removed service, setting or variable is updated in the same change.
+- **Changelog and records:** `[Unreleased]` gets a `Security` section naming each fixed advisory
+  class and the user-visible version moves; infrastructure-only moves go under `Changed`.
+  Documentation that names a removed service, setting or variable, the project's task tracker
+  and any decision log entry the instruction files require all land on the sweep branch now:
+  a commit after the release gate's run invalidates a commit-keyed gate.
 
 Checkpoint-commit after each coherent step. Follow the repository's commit-message rules.
 
 ### 5. Verify
 
-Run the project's own gates on the sweep branch, as its instructions and CI define them, with
-the commands they name. Typically: the full test suite with integration tests, lint and
-typecheck, builds, contract drift checks, and any consistency script. Then:
+The gates are those the repository's instruction files and CI workflows name. Run each of these
+that the repository defines, with the commands it names: the full test suite including
+integration tests, lint, typecheck, builds, contract drift checks, and consistency scripts. Run
+the full suite once more on the final commit after fixing what an earlier full run found;
+targeted reruns do not replace it. Then:
 
 - re-run the phase 2 scanners on the final tree and on **freshly built** images, and show that
   only accepted exceptions remain;
 - smoke-test every changed service that CI does not start (proxies, monitoring, error
   tracking): start it locally with the repository's configuration on a private Docker network
-  and check health and the behaviour the change touched;
-- run the release gate's own end-to-end suite if the release requires a recorded full pass for
-  the released commit (some scripts check a marker file; that run takes the longest, so start
-  it once the tree is final).
+  and check health and the behaviour the change touched.
 
-A failure is fixed on the sweep branch and the affected gates are re-run. Never weaken a gate,
-widen an allowlist, or add `--no-verify` to get green.
+A failure is fixed on the sweep branch and the affected gates are re-run. Never weaken a gate or
+add `--no-verify` to get green. The one permitted allowlist change is an accepted-exception
+entry made under phase 4, Accepted exceptions (gate 3 for production dependencies and shipped
+images). Every other allowlist, suppression and baseline stays as it is.
 
 ### 6. Land
 
-Merge the sweep branch into the integration branch with the repository's merge style and a
-delivery message that summarizes the whole sweep: what was merged, what was fixed beyond the
-PRs, what was deferred and why, and the validation. Push only under gate 4. Watch the
-integration branch's CI to completion (`gh run watch <id> --exit-status`). Confirm on the forge
-that the merged PRs show as merged.
+- Before merging, run `git fetch origin`. If the checkout that has the integration branch
+  checked out has uncommitted changes, or its branch is behind or has diverged from origin, stop
+  and report that instead of merging. If `git log origin/<integration-branch>..<integration-branch>`
+  lists commits that are not part of the sweep, name them in the gate 4 question.
+- Merge the sweep branch into the integration branch with the repository's merge style and a
+  delivery message that summarizes the whole sweep: what was merged, what was fixed beyond the
+  PRs, what was deferred and why, and the validation. Confirm the merge has the sweep tip's tree.
+- Run the end-to-end suite whose result the release command checks for a specific commit (a
+  marker file such as `e2e/.last-full-pass`) on that merge commit, before the push. Make no
+  commit between that run and the release command.
+- Push only under gate 4. Watch the integration branch's CI to completion
+  (`gh run watch <id> --exit-status`, in the background). Confirm on the forge that the merged
+  PRs show as merged.
 
 ### 7. Release and deploy
 
-Read `reference/release.md`. Use the repository's release command exactly as documented. A
-hotfix from the integration branch is right when it holds nothing unreleased beyond the sweep;
-otherwise cut a hotfix branch from the release branch, as the repository's flow defines. Then:
+Read `reference/release.md`. Release the branch that passed phase 5, through the repository's
+release command exactly as documented; never release a tree that did not pass phase 5. Then:
 
 - wait for the tag's CI run (the deploy usually requires it green);
 - deploy only under gate 6, through the documented workflow or script;
-- verify: the deploy job's own health gate, the version endpoint or image tag now served, and
-  a short scan of the deployed image refs.
+- verify: the deploy job's own health gate, the version endpoint or image tag now served, and a
+  scan of the deployed image refs.
 
 ## Report
 
-Lead with the outcome in one sentence: the release version and whether it is deployed. Then,
-in this order and without filler:
+Lead with the outcome in one sentence: the release version and whether it is deployed; or, when
+no release was cut, the integration-branch commit the sweep landed on; or, in a scan-only run,
+the counts of PRs to merge, findings to fix and gates to answer. Then, in this order and without
+filler:
 
 1. PRs: merged (numbers), deferred or closed (number and the reason).
 2. Security fixes beyond the PRs, one line each: the advisory or class, and the fix.
@@ -203,4 +258,6 @@ in this order and without filler:
 5. What the user still has to do, if anything (for example an operator step, or a deferred
    major with its follow-up).
 
-Keep it under 40 lines. Every claim cites the command output or run it comes from.
+In a scan-only run, items 1 to 4 become: each PR and finding with its class and planned action,
+then each open gate question with its recommended answer. Keep the report under 40 lines. Every
+claim cites the artifact it comes from.

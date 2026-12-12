@@ -53,6 +53,6 @@ covers how to find it and what to check around it.
 - Watch the run to completion. Report its health gate, migrations applied, rollback status,
   and the backup it took, as the run's log states them.
 - Confirm the served version (a `/version` or `/actuator/info` endpoint, or the image tag in
-  the deploy log). Scan the deployed image refs once more (`trivy-scan.sh image`).
+  the deploy log). Scan the deployed image refs once more (`<scripts>/trivy-scan.sh image <ref>`).
 - Operator steps the release notes name (environment changes, profile upgrades) go into the
   final report as open items unless the deploy performed them.

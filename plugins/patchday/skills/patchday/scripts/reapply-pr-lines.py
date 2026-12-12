@@ -35,20 +35,32 @@ def main() -> int:
     base = git("merge-base", "HEAD", theirs).strip()
     failed = False
     for path in files:
-        if path.endswith(("lock.yaml", ".lock", "lock.json", ".lockb", "go.sum")):
+        if path.endswith(("lock.yaml", ".lock", "lock.json", ".lockb", "go.sum", "gradle.lockfile", "lock.hcl")):
             print(f"SKIP {path}: lockfile, regenerate it with its package manager", file=sys.stderr)
             failed = True
             continue
+        # Pair removed and added lines hunk by hunk: a deletion in one hunk must never be
+        # "replaced" by an addition from another.
         diff = git("diff", "-U0", base, theirs, "--", path).splitlines()
-        minus = [l[1:] for l in diff if l.startswith("-") and not l.startswith("---")]
-        plus = [l[1:] for l in diff if l.startswith("+") and not l.startswith("+++")]
-        if len(minus) != len(plus) or not minus:
-            print(f"SKIP {path}: not a one-for-one line replacement ({len(minus)} -, {len(plus)} +)",
-                  file=sys.stderr)
+        pairs: list[tuple[str, str]] = []
+        minus: list[str] = []
+        plus: list[str] = []
+        balanced = True
+        for line in diff + ["@@"]:
+            if line.startswith("@@"):
+                balanced = balanced and len(minus) == len(plus)
+                pairs += list(zip(minus, plus))
+                minus, plus = [], []
+            elif line.startswith("-") and not line.startswith("---"):
+                minus.append(line[1:])
+            elif line.startswith("+") and not line.startswith("+++"):
+                plus.append(line[1:])
+        if not balanced or not pairs:
+            print(f"SKIP {path}: not a one-for-one line replacement in every hunk", file=sys.stderr)
             failed = True
             continue
         ours = git("show", f"HEAD:{path}")
-        for old, new in zip(minus, plus):
+        for old, new in pairs:
             if ours.count(old + "\n") != 1:
                 print(f"SKIP {path}: line not unique or missing on our side: {old.strip()}",
                       file=sys.stderr)

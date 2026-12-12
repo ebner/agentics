@@ -61,7 +61,7 @@ needed), Python 3.9+, and whatever the repository itself needs to build and test
 | Script | Purpose |
 |---|---|
 | `skills/patchday/scripts/detect-stack.sh [dir]` | Read-only stack inventory as Markdown |
-| `skills/patchday/scripts/trivy-scan.sh fs <dir> \| image <ref>...` | Compact Trivy findings with fixed versions |
+| `skills/patchday/scripts/trivy-scan.sh fs <dir> \| image <ref> [more refs]` | Compact Trivy findings with fixed versions |
 | `skills/patchday/scripts/reapply-pr-lines.py <ref>` | Resolve a bump-vs-bump merge conflict by replaying the PR's line edits |
 
 Tests: `bash plugins/patchday/tests/run.sh`.

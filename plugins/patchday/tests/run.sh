@@ -47,6 +47,20 @@ else
   [[ "$(git -C "$R" log -1 --format=%P | wc -w)" -eq 2 ]] && ok "the resolved merge has two parents" || fail "merge parents"
 fi
 
+# --- reapply-pr-lines.py refuses a deletion and an unrelated addition in separate hunks -----
+H="$(newrepo hunks)"
+printf 'a=1\nkeep1\nkeep2\nkeep3\nkeep4\nb=2\nc=3\n' >"$H/conf.txt"
+git -C "$H" add . && git -C "$H" commit -qm base
+git -C "$H" checkout -qb theirs && printf 'keep1\nkeep2\nkeep3\nkeep4\nb=2\nc=3\nd=4\n' >"$H/conf.txt" && git -C "$H" commit -qam theirs
+git -C "$H" checkout -q develop && printf 'a=10\nkeep1\nkeep2\nkeep3\nkeep4\nb=2\nc=30\n' >"$H/conf.txt" && git -C "$H" commit -qam ours
+if git -C "$H" merge -q --no-ff theirs -m m >/dev/null 2>&1; then
+  fail "cross-hunk case should conflict (test setup)"
+else
+  out="$(cd "$H" && python3 "$SCRIPTS/reapply-pr-lines.py" theirs 2>&1)" && rc=0 || rc=$?
+  [[ $rc -eq 1 ]] && ok "reapply refuses unpaired hunks with exit 1" || fail "unpaired hunks exit $rc: $out"
+  expect "reapply explains the unpaired hunks" "$out" "not a one-for-one line replacement in every hunk"
+fi
+
 # --- reapply-pr-lines.py refuses a lockfile conflict ----------------------------------------
 L="$(newrepo lockfile)"
 printf 'a: 1\n' >"$L/pnpm-lock.yaml"; git -C "$L" add . && git -C "$L" commit -qm base

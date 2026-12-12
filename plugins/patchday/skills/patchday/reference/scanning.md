@@ -23,7 +23,7 @@ monorepo with three pnpm apps needs three audits.
 - **List only fixable findings first** (`--ignore-unfixed` for images). An unfixed advisory
   cannot be patched today; note it, do not chase it.
 - **Use the scanner image, not a local install,** when the tool is missing:
-  `scripts/trivy-scan.sh fs <dir>` and `scripts/trivy-scan.sh image <ref>...`.
+  `<scripts>/trivy-scan.sh fs <dir>` and `<scripts>/trivy-scan.sh image <ref> [more refs]`.
 
 ## 2. Package ecosystems
 
@@ -33,9 +33,9 @@ monorepo with three pnpm apps needs three audits.
 | npm | `npm audit --json` | `npm audit --omit=dev --audit-level=high` | Exceptions: none built in; use `overrides`. |
 | yarn (berry) | `yarn npm audit --all --recursive` | `yarn npm audit --environment production` | |
 | bun | `bun audit` | `bun audit --prod` (if supported by the installed version) | Otherwise Trivy/OSV on `bun.lock`. |
-| Maven | `scripts/trivy-scan.sh fs <export>` after `./mvnw dependency:resolve`; or `mvn org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=7` | same | Trivy resolves the parent BOM; scan offline against `~/.m2` (Maven Central rate-limits it). |
+| Maven | `<scripts>/trivy-scan.sh fs <export>` after `./mvnw dependency:resolve`; or `mvn org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=7` | same | Trivy resolves the parent BOM; scan offline against `~/.m2` (Maven Central rate-limits it). |
 | Gradle | Trivy on `gradle.lockfile`; or the dependency-check Gradle plugin | same | Without lockfiles Trivy sees nothing; say so. |
-| uv | `uv export --frozen --all-groups --no-hashes \| uvx pip-audit -r /dev/stdin` | `uv export --frozen --no-dev …` | `osv-scanner scan -L uv.lock` also works. |
+| uv | `uv export --frozen --all-groups --no-hashes \| uvx pip-audit -r /dev/stdin` | `uv export --frozen --no-dev --no-hashes \| uvx pip-audit -r /dev/stdin` | `osv-scanner scan -L uv.lock` also works. |
 | poetry | `poetry export --with dev -f requirements.txt \| uvx pip-audit -r /dev/stdin` | without `--with dev` | |
 | pip | `uvx pip-audit -r requirements.txt` | same | |
 | Go | `govulncheck ./...` (`go run golang.org/x/vuln/cmd/govulncheck@latest ./...`) | same | Reports only reachable vulnerabilities; also check the `go` directive's toolchain line. |
