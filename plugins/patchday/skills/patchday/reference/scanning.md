@@ -117,6 +117,13 @@ Prefer the technique with the smallest lockfile diff that fixes the finding.
 - **A library bump removes a transitive dependency that tests used.** springdoc 3.2 replaced
   swagger-core 2 (Jackson 2) with swagger-core 3 (Jackson 3), and a test that imported Jackson
   2's `ObjectMapper` stopped compiling. Run a clean test compile, not an incremental one.
+- **A framework minor moves an extension point.** Spring Security 7.2 began validating OAuth
+  authorization requests in a new pre-validation filter as well as in the provider. A custom
+  validator set on the provider alone stopped applying, and only an integration test that
+  drove the customized case caught it. When a test that exercises a customization fails after
+  a framework bump, diff the framework classes the application customizes between the two
+  versions (download both `-sources.jar` files) before changing application logic, and look
+  for a new configuration method that replaces the old hook.
 - **Paired libraries:** some bumps only work together (a crypto provider and the library that
   bundles its sibling modules, a framework and its plugin). The repository's instruction files
   often record the pairs; check them before splitting a pair across releases.
