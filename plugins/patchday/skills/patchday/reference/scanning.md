@@ -129,5 +129,13 @@ Prefer the technique with the smallest lockfile diff that fixes the finding.
   often record the pairs; check them before splitting a pair across releases.
 - **API contract drift:** OpenAPI/GraphQL generators often change the emitted document on a
   minor bump. Regenerate the committed contract and clients, then let the drift check judge.
+- **A re-resolve can duplicate a type package.** Re-resolving one transitive dependency left
+  two `csstype` copies (one under `@types/react`, one under `@mui/system`), and MUI's `sx` prop
+  stopped accepting `React.CSSProperties`. Tests and builds stayed green; only `typecheck` saw it.
+  Run the typecheck after every lockfile change, and deduplicate with the temporary-override
+  technique.
+- **Targeted reruns do not replace the full gate.** After fixing what a full run found, run the
+  full gate once more on the final commit: a framework bump can change test ordering, and an
+  order-dependent test surfaces only in the full run.
 - **Stale PR CI:** red checks on old PRs usually come from an outdated base or expired logs.
   Re-verify locally on the combined set; do not chase each old failure.
