@@ -46,7 +46,8 @@ what makes sense" or "check whether we are up to date on CVEs and roll a hotfix"
 
 ## Confirmation points
 
-The plugin asks before: a framework or runtime line change, a breaking image or tool major, an
+The plugin asks before: a framework, runtime or deployed-server line change, a breaking major of a
+library, tool or image, an
 accepted advisory in production code or a shipped image, pushing to a shared branch, choosing
 the release type when it is not obvious, deploying or touching a production host, and closing a
 PR without merging it. A point is skipped when your request already answered it.

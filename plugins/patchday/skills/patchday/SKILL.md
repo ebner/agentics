@@ -48,7 +48,8 @@ recollection.
 ## Scripts
 
 Locate this skill's scripts directory once:
-`find ~/.claude -path '*/skills/patchday/scripts/detect-stack.sh' -print -quit 2>/dev/null`.
+`find ~/.claude -path '*/skills/patchday/scripts/detect-stack.sh' -printf '%h\n' -quit 2>/dev/null`
+(it prints the directory).
 Write the printed directory as an absolute path in place of `<scripts>` in every script command
 this skill and its reference files name; shell variables do not persist between Bash calls.
 `scripts/` without `<scripts>` always means the target repository's own scripts.
@@ -224,6 +225,9 @@ images). Every other allowlist, suppression and baseline stays as it is.
   checked out has uncommitted changes, or its branch is behind or has diverged from origin, stop
   and report that instead of merging. If `git log origin/<integration-branch>..<integration-branch>`
   lists commits that are not part of the sweep, name them in the gate 4 question.
+- On a release-branch base (phase 4), skip this phase until after phase 7: release the sweep
+  branch through the repository's hotfix flow, then merge the release back into the integration
+  branch together with the PR heads. Otherwise:
 - Merge the sweep branch into the integration branch with the repository's merge style and a
   delivery message that summarizes the whole sweep: what was merged, what was fixed beyond the
   PRs, what was deferred and why, and the validation. Confirm the merge has the sweep tip's tree.
