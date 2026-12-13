@@ -33,7 +33,7 @@ monorepo with three pnpm apps needs three audits.
 | npm | `npm audit --json` | `npm audit --omit=dev --audit-level=high` | Exceptions: none built in; use `overrides`. |
 | yarn (berry) | `yarn npm audit --all --recursive` | `yarn npm audit --environment production` | |
 | bun | `bun audit` | `bun audit --prod` (if supported by the installed version) | Otherwise Trivy/OSV on `bun.lock`. |
-| Maven | `<scripts>/trivy-scan.sh fs <export>` after `./mvnw dependency:resolve`; or `mvn org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=7` | same | Trivy resolves the parent BOM; scan offline against `~/.m2` (Maven Central rate-limits it). |
+| Maven | `<scripts>/trivy-scan.sh fs <export>` after `./mvnw dependency:resolve` (not in a scan-only run: the wrapper is repository code); or `mvn org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=7` | same | Trivy resolves the parent BOM; scan offline against `~/.m2` (Maven Central rate-limits it). |
 | Gradle | Trivy on `gradle.lockfile`; or the dependency-check Gradle plugin | same | Without lockfiles Trivy sees nothing; say so. |
 | uv | `uv export --frozen --all-groups --no-hashes \| uvx pip-audit -r /dev/stdin` | `uv export --frozen --no-dev --no-hashes \| uvx pip-audit -r /dev/stdin` | `osv-scanner scan -L uv.lock` also works. |
 | poetry | `poetry export --with dev -f requirements.txt \| uvx pip-audit -r /dev/stdin` | without `--with dev` | |
@@ -44,7 +44,8 @@ monorepo with three pnpm apps needs three audits.
 | PHP | `composer audit` | `composer audit --no-dev` | |
 
 Any lockfile: `osv-scanner scan -r .` is a stack-neutral cross-check when Docker or the tool is
-available (`docker run --rm -v "$PWD:/src" ghcr.io/google/osv-scanner scan -r /src`).
+available (`docker run --rm -v "<export>:/src:ro" ghcr.io/google/osv-scanner:<version>@sha256:<digest> scan -r /src`,
+pinned by digest, on a clean export, read-only).
 
 ## 3. Container images
 
@@ -104,9 +105,9 @@ Prefer the technique with the smallest lockfile diff that fixes the finding.
   (Debian/Ubuntu) or `RUN apk upgrade --no-cache` (Alpine). Distroless images have no
   package manager: move the base digest instead.
 - **Release-age guards:** `pnpm install` honours `minimumReleaseAge`, Dependabot does not. When
-  a fix is younger than the guard, take the newest fixed version that is old enough, or add an
-  exact-version entry to the project's exclusion list (`minimumReleaseAgeExclude`) after
-  reading that version's diff.
+  a fix is younger than the guard, take the newest fixed version that is old enough. An
+  exact-version entry in the project's exclusion list (`minimumReleaseAgeExclude`) bypasses the
+  guard and needs gate 3: ask, quoting the version's age and a summary of its diff.
 
 ## 6. Traps seen in practice
 

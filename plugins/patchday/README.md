@@ -11,12 +11,14 @@ sense, fix the security updates no PR covers, verify, and ship a hotfix release.
 ## Usage
 
 ```
-/patchday:run [--scan-only] [--release none|patch|minor] [--deploy] [--repo <path>]
+/patchday:run [--scan-only] [--push] [--release none|patch|minor] [--deploy] [--repo <path>]
 ```
 
 - `--scan-only`: report what would be merged, fixed, deferred and asked; change nothing.
+- `--push`: allow pushing the integration branch and release refs (and merging PRs on the forge)
+  without asking. Without it, everything stays local until you confirm.
 - `--release none|patch|minor`: stop after landing on the integration branch (`none`), or fix
-  the release type in advance.
+  the release type in advance. Without it, the run stops after landing and offers a release.
 - `--deploy`: deploy the release through the repository's documented deploy path once the
   tag's CI is green.
 
@@ -46,16 +48,20 @@ what makes sense" or "check whether we are up to date on CVEs and roll a hotfix"
 
 ## Confirmation points
 
-The plugin asks before: a framework, runtime or deployed-server line change, a breaking major of a
-library, tool or image, an
-accepted advisory in production code or a shipped image, pushing to a shared branch, choosing
-the release type when it is not obvious, deploying or touching a production host, and closing a
-PR without merging it. A point is skipped when your request already answered it.
+The plugin asks before: a framework, runtime or deployed-server line change; a breaking major of
+a library, tool or image; accepting an advisory in production code or a shipped image, or
+bypassing a release-age guard; pushing or merging PRs on the forge; cutting a release when its type
+is not obvious; deploying (including a release or push that deploys as a side effect); closing a
+PR without merging it; and any direct access to a production host. Pushing, releasing and
+deploying are skipped as questions only when you pass `--push`, `--release` or `--deploy` or
+ask for that step in words; production host access is asked every time. A request that only asks
+to check or scan runs read-only.
 
 ## Requirements
 
 `git`, `gh` (authenticated), Docker (for Trivy and smoke tests; no local scanner install
-needed), Python 3.9+, and whatever the repository itself needs to build and test.
+needed), Python 3.9+, bash, and whatever the repository itself needs to build and test. The
+scripts avoid GNU-only options and bash 4 features; they are tested on Linux.
 
 ## Scripts
 

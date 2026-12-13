@@ -118,7 +118,7 @@ expect "detect lists instruction files" "$out" "- AGENTS.md"
 
 # --- trivy-summary.py: groups CVEs per package/fix and sets the exit status -----------------
 cat >"$TMP/trivy.json" <<'EOF'
-{"Metadata":{"OS":{"Family":"alpine","Name":"3.24.4"},"ImageConfig":{"created":"2026-11-23T00:00:00Z"}},
+{"SchemaVersion":2,"Metadata":{"OS":{"Family":"alpine","Name":"3.24.4"},"ImageConfig":{"created":"2026-11-23T00:00:00Z"}},
  "Results":[{"Target":"img (alpine 3.24.4)","Type":"alpine","Vulnerabilities":[
   {"PkgName":"libssl3","InstalledVersion":"3.5.9-r1","FixedVersion":"3.5.10-r0","Severity":"HIGH","VulnerabilityID":"CVE-1"},
   {"PkgName":"libssl3","InstalledVersion":"3.5.9-r1","FixedVersion":"3.5.10-r0","Severity":"CRITICAL","VulnerabilityID":"CVE-2"}]},
@@ -129,8 +129,114 @@ out="$(python3 "$SCRIPTS/trivy-summary.py" <"$TMP/trivy.json")" && rc=0 || rc=$?
 expect "summary groups both CVEs on one line" "$out" "libssl3 3.5.9-r1 -> 3.5.10-r0  CRITICAL:CVE-2 HIGH:CVE-1"
 expect "summary prints the base" "$out" "base: alpine 3.24.4  image created: 2026-11-23"
 reject "summary omits targets without findings" "$out" "clean ["
-out="$(echo '{"Results":[]}' | python3 "$SCRIPTS/trivy-summary.py")" && rc=0 || rc=$?
+out="$(echo '{"SchemaVersion":2,"Results":[]}' | python3 "$SCRIPTS/trivy-summary.py")" && rc=0 || rc=$?
 [[ $rc -eq 0 && -z "$out" ]] && ok "summary exits 0 and prints nothing when clean" || fail "clean summary rc=$rc out=$out"
+
+for bad in '{}' '[]' 'not json' '{"SchemaVersion":2,"Results":[{"Target":"x","Vulnerabilities":[{"InstalledVersion":"1","VulnerabilityID":"C","Severity":"HIGH"}]}]}' '{"SchemaVersion":2,"Results":"x"}'; do
+  python3 "$SCRIPTS/trivy-summary.py" <<<"$bad" >/dev/null 2>&1 && rc=0 || rc=$?
+  [[ $rc -eq 2 ]] && ok "summary exits 2 on a malformed report: ${bad:0:30}" || fail "malformed report exit $rc: ${bad:0:30}"
+done
+out="$(echo '{"SchemaVersion":2,"Results":null}' | python3 "$SCRIPTS/trivy-summary.py")" && rc=0 || rc=$?
+[[ $rc -eq 0 ]] && ok "summary treats Results:null as an empty report" || fail "Results null exit $rc"
+
+# --- reapply-pr-lines.py regressions (review of PR #6) -------------------------------------
+# A bump of foo must never land on other-foo (whole-line match, not suffix).
+R2="$(newrepo suffix)"
+printf 'other-foo==1\nfoo==1\n' >"$R2/req.txt"; git -C "$R2" add . && git -C "$R2" commit -qm base
+git -C "$R2" checkout -qb pr && sed -i.bak 's/^foo==1$/foo==2/' "$R2/req.txt" && rm "$R2/req.txt.bak" && git -C "$R2" commit -qam pr
+git -C "$R2" checkout -q develop && sed -i.bak 's/^foo==1$/foo==3/' "$R2/req.txt" && rm "$R2/req.txt.bak" && git -C "$R2" commit -qam ours
+git -C "$R2" merge -q --no-ff pr -m m >/dev/null 2>&1 || true
+before="$(git -C "$R2" ls-files -u | wc -l)"
+(cd "$R2" && python3 "$SCRIPTS/reapply-pr-lines.py" pr >/dev/null 2>&1) && rc=0 || rc=$?
+[[ $rc -eq 1 ]] && ok "reapply refuses when the old line is gone on our side" || fail "suffix case exit $rc"
+expect "reapply leaves other-foo untouched" "$(cat "$R2/req.txt")" "other-foo==1"
+[[ "$(git -C "$R2" ls-files -u | wc -l)" -eq "$before" && "$before" -gt 0 ]] && ok "a refused file stays unmerged in the index" || fail "refused file was staged"
+
+# Two identical lines in the base: never guess which one the PR meant.
+R3="$(newrepo dup)"
+printf '<a>\n  <version>1.0</version>\n</a>\n<g>\n  <version>1.0</version>\n</g>\n' >"$R3/pom.xml"; git -C "$R3" add . && git -C "$R3" commit -qm base
+git -C "$R3" checkout -qb pr && printf '<a>\n  <version>1.1</version>\n</a>\n<g>\n  <version>1.0</version>\n</g>\n' >"$R3/pom.xml" && git -C "$R3" commit -qam pr
+git -C "$R3" checkout -q develop && printf '<a>\n  <version>1.2</version>\n</a>\n<g>\n  <version>1.0</version>\n</g>\n' >"$R3/pom.xml" && git -C "$R3" commit -qam ours
+git -C "$R3" merge -q --no-ff pr -m m >/dev/null 2>&1 || true
+(cd "$R3" && python3 "$SCRIPTS/reapply-pr-lines.py" pr >/dev/null 2>&1) && rc=0 || rc=$?
+[[ $rc -eq 1 ]] && ok "reapply refuses an ambiguous (duplicated) base line" || fail "duplicate-line case exit $rc"
+reject "reapply never rewrites the other duplicate" "$(git -C "$R3" show :0:pom.xml 2>/dev/null)" "1.1"
+
+# CRLF files keep their line endings; a path with a space is one path.
+R4="$(newrepo crlf)"
+mkdir -p "$R4/my app"; printf 'a=1\r\nb=1\r\n' >"$R4/my app/conf.txt"; git -C "$R4" add . && git -C "$R4" commit -qm base
+git -C "$R4" checkout -qb pr && printf 'a=1\r\nb=2\r\n' >"$R4/my app/conf.txt" && git -C "$R4" commit -qam pr
+git -C "$R4" checkout -q develop && printf 'a=2\r\nb=1\r\n' >"$R4/my app/conf.txt" && git -C "$R4" commit -qam ours
+git -C "$R4" merge -q --no-ff pr -m m >/dev/null 2>&1 || true
+out="$(cd "$R4" && python3 "$SCRIPTS/reapply-pr-lines.py" pr 2>&1)" && rc=0 || rc=$?
+[[ $rc -eq 0 ]] && ok "reapply handles a path with a space" || fail "space path exit $rc: $out"
+[[ "$(od -An -c "$R4/my app/conf.txt" | tr -d ' \n')" == 'a=2\r\nb=2\r\n' ]] && ok "reapply keeps CRLF line endings" || fail "CRLF lost: $(od -An -c "$R4/my app/conf.txt")"
+expect "reapply reports the number of lines it applied" "$out" "1 line(s) re-applied"
+
+# Cherry-pick onto a release branch: only the PR's own edit, not the integration branch's.
+R5="$(newrepo pick)"
+printf '<version>1.0.0</version>\n<lib.version>1.0</lib.version>\n<other.version>1</other.version>\n' >"$R5/pom.xml"; git -C "$R5" add . && git -C "$R5" commit -qm base && git -C "$R5" tag v1.0.0
+printf '<version>1.1.0-SNAPSHOT</version>\n<lib.version>1.0</lib.version>\n<other.version>1</other.version>\n' >"$R5/pom.xml" && git -C "$R5" commit -qam snapshot
+git -C "$R5" checkout -qb pr && sed -i.bak 's#<lib.version>1.0#<lib.version>1.1#' "$R5/pom.xml" && rm "$R5/pom.xml.bak" && git -C "$R5" commit -qam bump
+git -C "$R5" checkout -qb hotfix v1.0.0 && sed -i.bak 's#<other.version>1#<other.version>2#' "$R5/pom.xml" && rm "$R5/pom.xml.bak" && git -C "$R5" commit -qam hot
+git -C "$R5" cherry-pick pr >/dev/null 2>&1 || true
+(cd "$R5" && python3 "$SCRIPTS/reapply-pr-lines.py" pr >/dev/null 2>&1) && rc=0 || rc=$?
+[[ $rc -eq 0 ]] && ok "reapply resolves a cherry-pick conflict" || fail "cherry-pick exit $rc"
+body="$(cat "$R5/pom.xml")"
+expect "a cherry-pick keeps the hotfix's own edit" "$body" "<other.version>2</other.version>"
+expect "a cherry-pick replays the PR's edit" "$body" "<lib.version>1.1</lib.version>"
+expect "a cherry-pick keeps the release version" "$body" "<version>1.0.0</version>"
+reject "a cherry-pick never imports the integration branch's snapshot" "$body" "SNAPSHOT"
+
+# --- detect-stack.sh regressions -------------------------------------------------------------
+D2="$(newrepo stack2)"
+git -C "$D2" remote add origin https://someone:s3cr3t-token@example.test/org/repo.git
+printf 'from alpine:3.20 AS alpine-build\nFROM Build AS final\nFROM --platform=linux/amd64 node:24 AS Build\n' >"$D2/Dockerfile"
+printf 'services:\n  db:\n    image: postgres:16   \r\n' >"$D2/compose.yaml"
+git -C "$D2" add . && git -C "$D2" commit -qm init && git -C "$D2" tag v1.0.0 && git -C "$D2" checkout -qb develop2 && git -C "$D2" commit -q --allow-empty -m dev
+git -C "$D2" checkout -q develop && git -C "$D2" commit -q --allow-empty -m rel && git -C "$D2" tag v1.1.0 && git -C "$D2" checkout -q develop2
+out="$("$SCRIPTS/detect-stack.sh" "$D2")"
+reject "detect redacts credentials in remote URLs" "$out" "s3cr3t"
+expect "detect parses a lowercase from" "$out" '`alpine:3.20`'
+expect "detect lists an image named like a stage prefix" "$out" '| Dockerfile | `alpine:3.20` | floating (version line) |'
+reject "detect skips a capitalised stage reference" "$out" '`Build`'
+expect "detect trims compose values" "$out" '| compose.yaml | `postgres:16` |'
+expect "detect reports the newest tag, not only the reachable one" "$out" "latest tag: v1.1.0"
+expect "detect names the reachable tag when it differs" "$out" "latest tag reachable from HEAD: v1.0.0"
+
+# --- trivy-scan.sh with a stubbed docker -------------------------------------------------
+STUB="$TMP/stub"; mkdir -p "$STUB"; LOG="$TMP/docker.log"
+cat >"$STUB/docker" <<'EOF'
+#!/usr/bin/env bash
+echo "docker $*" >>"$DOCKER_LOG"
+case "$1" in
+  pull) exit "${PULL_RC:-0}" ;;
+  image) echo "repo@sha256:feed" ;;
+  save) while [[ $# -gt 0 ]]; do [[ "$1" == -o ]] && { : >"$2"; break; }; shift; done ;;
+  run) [[ -n "${RUN_FAIL:-}" ]] && exit 3; echo '{"SchemaVersion":2,"Results":[]}' ;;
+esac
+EOF
+chmod +x "$STUB/docker"
+export DOCKER_LOG="$LOG"
+TS="$SCRIPTS/trivy-scan.sh"
+TRIVY_IMAGE=aquasec/trivy:latest PATH="$STUB:$PATH" TRIVY_CACHE="$TMP/cache" "$TS" image x:1 >/dev/null 2>&1 && rc=0 || rc=$?
+[[ $rc -eq 2 ]] && ok "trivy-scan refuses a scanner image without a digest" || fail "unpinned scanner exit $rc"
+: >"$LOG"; TMPDIR="$TMP/does-not-exist" PATH="$STUB:$PATH" TRIVY_CACHE="$TMP/cache" "$TS" image x:1 >/dev/null 2>&1 && rc=0 || rc=$?
+[[ $rc -eq 2 ]] && ok "trivy-scan stops when mktemp fails" || fail "mktemp failure exit $rc"
+reject "trivy-scan writes nothing when mktemp fails" "$(cat "$LOG")" "save"
+: >"$LOG"; PATH="$STUB:$PATH" TRIVY_CACHE="$TMP/cache" "$TS" image postgres:16 >"$TMP/ts.out" 2>&1 && rc=0 || rc=$?
+[[ $rc -eq 0 ]] && ok "trivy-scan image exits 0 on a clean report" || fail "clean image exit $rc: $(cat "$TMP/ts.out")"
+expect "trivy-scan pulls a registry image before scanning" "$(head -1 "$LOG")" "docker pull -q -- postgres:16"
+expect "trivy-scan prints the scanned digest" "$(cat "$TMP/ts.out")" "scanned: repo@sha256:feed"
+reject "trivy-scan never mounts the docker socket" "$(cat "$LOG")" "docker.sock"
+: >"$LOG"; PATH="$STUB:$PATH" TRIVY_CACHE="$TMP/cache" "$TS" image --local built:1 >/dev/null 2>&1
+reject "trivy-scan --local does not pull" "$(cat "$LOG")" "docker pull"
+: >"$LOG"; RUN_FAIL=1 PATH="$STUB:$PATH" TRIVY_CACHE="$TMP/cache" "$TS" image x:1 >/dev/null 2>&1 && rc=0 || rc=$?
+[[ $rc -eq 2 ]] && ok "trivy-scan reports a failing scanner as an error, not clean" || fail "scanner failure exit $rc"
+: >"$LOG"; HOME="$TMP/home"; mkdir -p "$HOME/.m2/repository"; printf '<settings/>' >"$HOME/.m2/settings.xml"
+mkdir -p "$TMP/src"; PATH="$STUB:$PATH" TRIVY_CACHE="$TMP/cache" "$TS" fs "$TMP/src" >/dev/null 2>&1
+expect "trivy-scan fs mounts the Maven artifact repository" "$(cat "$LOG")" ".m2/repository:/tmp/.m2/repository:ro"
+reject "trivy-scan fs never mounts Maven settings" "$(cat "$LOG")" "$HOME/.m2:"
 
 echo "$PASS passed, $FAIL failed"
 [[ $FAIL -eq 0 ]]

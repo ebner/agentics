@@ -19,14 +19,15 @@ ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
 # Tracked files only: ignores node_modules, build output and other worktrees by construction.
-FILES="$(git ls-files)"
+FILES="$(git -c core.quotepath=off ls-files)"
 has() { grep -qE "$1" <<<"$FILES"; }
 list() { grep -E "$1" <<<"$FILES" | sort; }
 
 echo "# Stack inventory: $(basename "$ROOT")"
 echo
 echo "## Forge and branches"
-git remote -v | awk '$3=="(fetch)"{print "- remote `" $1 "`: " $2}'
+# Remote URLs can carry credentials (https://user:token@host/...): print them redacted.
+git remote -v | awk '$3=="(fetch)"{print "- remote `" $1 "`: " $2}' | sed -E 's#(://)[^/@]+@#\1<redacted>@#'
 DEFAULT="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')"
 echo "- remote default branch: ${DEFAULT:-unknown (git remote set-head origin -a, or ask the forge)}"
 echo "- current branch: $(git rev-parse --abbrev-ref HEAD)"
@@ -35,10 +36,16 @@ for b in main master develop; do
 done
 HOTFIX="$(git branch -r 2>/dev/null | grep -cE 'origin/hotfix/' || true)"
 [[ "$HOTFIX" -gt 0 ]] && echo "- hotfix branches on origin: $HOTFIX"
-LAST_TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+# The newest release tag anywhere (a develop checkout does not reach a tag made on master)
+# and the newest one HEAD reaches; they differ on a develop/master model.
+LAST_TAG="$(git tag --list --sort=-v:refname | head -1)"
+REACHABLE_TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
 echo "- latest tag: ${LAST_TAG:-none}"
+if [[ -n "$REACHABLE_TAG" && "$REACHABLE_TAG" != "$LAST_TAG" ]]; then
+  echo "- latest tag reachable from HEAD: $REACHABLE_TAG"
+fi
 if [[ -n "$LAST_TAG" ]]; then
-  echo "- commits since $LAST_TAG on HEAD: $(git rev-list --count "$LAST_TAG"..HEAD)"
+  echo "- commits on HEAD not in $LAST_TAG: $(git rev-list --count "$LAST_TAG"..HEAD)"
 fi
 
 echo
@@ -98,14 +105,22 @@ if [[ -n "$DOCKERFILES$COMPOSE" ]]; then
   }
   while IFS= read -r f; do
     [[ -z "$f" ]] && continue
-    grep -E '^\s*FROM\s' "$f" | sed -E 's/--platform=[^ ]+ //' | awk '{print $2}' | sort -u | while IFS= read -r img; do
-      [[ "$img" =~ ^[a-z0-9_-]+$ ]] && grep -qiE "AS\s+$img\b" "$f" && continue  # stage reference
-      echo "| $f | \`$img\` | $(pin "$img") |"
-    done
+    # Stage names declared with "AS <name>" (case-insensitive); a FROM naming one is a stage
+    # reference, not an image.
+    stages=" $(tr -d '\r' <"$f" | grep -iE '^[[:space:]]*FROM[[:space:]]' | grep -ioE '[[:space:]]AS[[:space:]]+[^[:space:]]+' | awk '{print tolower($2)}' | tr '\n' ' ')"
+    tr -d '\r' <"$f" | grep -iE '^[[:space:]]*FROM[[:space:]]' \
+      | awk '{for (i = 2; i <= NF; i++) if ($i !~ /^--/) { print $i; break }}' | sort -u \
+      | while IFS= read -r img; do
+          lower="$(tr '[:upper:]' '[:lower:]' <<<"$img")"
+          [[ "$stages" == *" $lower "* ]] && continue
+          echo "| $f | \`$img\` | $(pin "$img") |"
+        done
   done <<<"$DOCKERFILES"
   while IFS= read -r f; do
     [[ -z "$f" ]] && continue
-    grep -E '^\s*image:\s' "$f" | sed -E 's/^\s*image:\s*//; s/["'"'"']//g; s/\s+#.*$//' | sort -u | while IFS= read -r img; do
+    tr -d '\r' <"$f" | grep -E '^[[:space:]]*image:[[:space:]]' \
+      | sed -E 's/^[[:space:]]*image:[[:space:]]*//; s/["'"'"']//g; s/[[:space:]]+#.*$//; s/[[:space:]]+$//' \
+      | sort -u | while IFS= read -r img; do
       echo "| $f | \`$img\` | $(pin "$img") |"
     done
   done <<<"$COMPOSE"
@@ -117,20 +132,19 @@ echo
 echo "## Dependency-update automation"
 list '(^|/)\.github/dependabot\.ya?ml$|(^|/)(renovate|\.renovaterc)(\.json5?)?$|(^|/)\.github/renovate\.json5?$' | sed 's/^/- /'
 if has '(^|/)\.github/dependabot\.ya?ml$'; then
-  echo "- Dependabot ecosystems: $(grep -hE 'package-ecosystem' .github/dependabot.y*ml | grep -vE '^\s*#' | sed -E 's/.*:\s*//; s/"//g' | sort -u | tr '\n' ' ')"
-  grep -qE '^\s*#\s*-\s*package-ecosystem' .github/dependabot.y*ml && echo "- commented-out ecosystem entries present (a security-only policy is likely; read the comments)"
+  echo "- Dependabot ecosystems: $(grep -hE 'package-ecosystem' .github/dependabot.y*ml | grep -vE '^[[:space:]]*#' | sed -E 's/.*:[[:space:]]*//; s/"//g' | sort -u | tr '\n' ' ')"
+  grep -qE '^[[:space:]]*#[[:space:]]*-[[:space:]]*package-ecosystem' .github/dependabot.y*ml && echo "- commented-out ecosystem entries present (a security-only policy is likely; read the comments)"
 fi
-for f in $(list '(^|/)pnpm-workspace\.yaml$|(^|/)\.npmrc$'); do
-  grep -HnE 'minimumReleaseAge|minimum-release-age|ignoreGhsas|^overrides:' "$f" | sed 's/^/- /'
+list '(^|/)pnpm-workspace\.yaml$|(^|/)\.npmrc$' | while IFS= read -r f; do
+  grep -HnE 'minimumReleaseAge|minimum-release-age|ignoreGhsas|^overrides:' -- "$f" | sed 's/^/- /'
 done
 
 echo
 echo "## Security scanners referenced in CI and scripts"
 SCAN_FILES="$(list '^\.github/workflows/.*\.ya?ml$|^\.gitlab-ci\.yml$|^bitbucket-pipelines\.yml$|^(scripts|bin)/[^/]+\.(sh|mjs|js|ts|py)$|^Makefile$|^justfile$')"
 if [[ -n "$SCAN_FILES" ]]; then
-  # shellcheck disable=SC2086
-  grep -HniE '(aquasec/trivy|trivy-action|trivy (fs|image|repo)|grype|osv-scanner|(pnpm|npm|yarn npm|bun) audit|pip-audit|safety check|govulncheck|cargo (audit|deny)|dependency-check-maven|ossindex-maven|semgrep (scan|ci)|semgrep/semgrep|codeql-action|gitleaks (git|detect|dir)|trufflehog|snyk test|bundler-audit|composer audit)' $SCAN_FILES 2>/dev/null \
-    | grep -vE ':[0-9]+:\s*#' | sed -E 's/^([^:]+:[0-9]+):\s*/- \1 `/; s/$/`/' | cut -c1-200 | head -40
+  tr '\n' '\0' <<<"$SCAN_FILES" | xargs -0 grep -HniE '(aquasec/trivy|trivy-action|trivy (fs|image|repo)|grype|osv-scanner|(pnpm|npm|yarn npm|bun) audit|pip-audit|safety check|govulncheck|cargo (audit|deny)|dependency-check-maven|ossindex-maven|semgrep (scan|ci)|semgrep/semgrep|codeql-action|gitleaks (git|detect|dir)|trufflehog|snyk test|bundler-audit|composer audit)' 2>/dev/null \
+    | grep -vE ':[0-9]+:[[:space:]]*#' | sed -E 's/^([^:]+:[0-9]+):[[:space:]]*/- \1 `/; s/$/`/' | cut -c1-200 | head -40
 fi
 list '(^|/)\.trivyignore$|(^|/)\.grype\.ya?ml$|(^|/)osv-scanner\.toml$|(^|/)\.gitleaksignore$|(^|/)\.semgrepignore$|dependency-check-suppressions\.xml$' | sed 's/^/- ignore file: /'
 
@@ -144,8 +158,8 @@ if has '(^|/)CHANGELOG\.md$'; then
   F="$(list '(^|/)CHANGELOG\.md$' | head -1)"
   grep -qE '^## \[Unreleased\]' "$F" && echo "- $F has a Keep-a-Changelog [Unreleased] section"
 fi
-for s in $(list '(^|/)(scripts|bin)/[^/]*release[^/]*\.(sh|mjs|js|ts|py)$'); do
-  U="$(grep -m1 -hiE '^\s*#?\s*(usage:|scripts/release)' "$s" | sed -E 's/^\s*#\s*//')"
+list '(^|/)(scripts|bin)/[^/]*release[^/]*\.(sh|mjs|js|ts|py)$' | while IFS= read -r s; do
+  U="$(grep -m1 -hiE '^[[:space:]]*#?[[:space:]]*(usage:|scripts/release)' -- "$s" | sed -E 's/^[[:space:]]*#[[:space:]]*//')"
   [[ -n "$U" ]] && echo "- usage ($s): $U"
 done
 exit 0

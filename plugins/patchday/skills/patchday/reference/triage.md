@@ -25,8 +25,10 @@ Notes:
   needing a local merge, regardless of its CI colour.
 - Two PRs that touch the same pair (class A + A that must move together) are merged together
   and verified together.
-- A forge security update (class H) and a version update for the same package: keep the higher
-  version and close the other PR as superseded.
+- A forge security update (class H) and a version update for the same package in the same
+  manifest: record the lower one as superseded during triage. Close it only under gate 7's rule,
+  after the higher one shows `MERGED` on the forge; if the higher one is deferred, keep both
+  open.
 - Group the questions for gates 1 to 3 into one AskUserQuestion call when possible. State for
   each the version jump, the release date, the breaking items that touch this repository, and
   the patch-line alternative.
