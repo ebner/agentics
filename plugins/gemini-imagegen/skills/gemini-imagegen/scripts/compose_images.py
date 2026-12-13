@@ -25,15 +25,20 @@ from pathlib import Path
 
 from PIL import Image
 from google import genai
-from google.genai import types
 
 from generate_image import make_transparent
 from models import (
     API_VERSION,
+    ASPECT_RATIO_CHOICES,
     DEFAULT_MODEL,
+    IMAGE_SIZE_CHOICES,
     RASTER_MODEL_CHOICES,
+    THINKING_LEVEL_CHOICES,
+    background_for,
+    build_generate_config,
     default_size_for_model,
     extract_text_and_image,
+    uses_white_key,
 )
 
 
@@ -48,6 +53,7 @@ def write_compose_prompt_sidecar(
     tolerance: int,
     edge_tolerance: int,
     source_images: list[str],
+    thinking_level: str | None = None,
 ) -> str:
     """Write a .prompt sidecar file for a composed image.
 
@@ -62,6 +68,7 @@ def write_compose_prompt_sidecar(
         tolerance: Color tolerance used
         edge_tolerance: Edge tolerance used
         source_images: List of source image paths
+        thinking_level: Thinking level if one was requested
 
     Returns:
         Path to the created .prompt file
@@ -80,6 +87,8 @@ def write_compose_prompt_sidecar(
     if transparent:
         lines.append(f"tolerance: {tolerance}")
         lines.append(f"edge_tolerance: {edge_tolerance}")
+    if thinking_level:
+        lines.append(f"thinking_level: {thinking_level}")
     lines.append(f"date: {datetime.now(timezone.utc).isoformat()}")
     lines.append('version: "1.0"')
     lines.append("type: composition")
@@ -116,6 +125,7 @@ def compose_images(
     transparent: bool = False,
     tolerance: int = 0,
     edge_tolerance: int = 0,
+    thinking_level: str | None = None,
 ) -> str | None:
     """Compose multiple images based on instructions.
 
@@ -127,9 +137,11 @@ def compose_images(
         aspect_ratio: Output aspect ratio
         image_size: Output resolution
         output_format: Output format (png, jpg, webp)
-        transparent: Whether to convert white background to transparent
+        transparent: Transparent background: native RGBA on Nano Banana 3,
+            white-to-transparent conversion on every other model
         tolerance: Color tolerance for white detection (0-255)
         edge_tolerance: Edge expansion tolerance (0 = disabled)
+        thinking_level: minimal, medium or high (models in models.THINKING_LEVELS)
 
     Returns:
         Any text response from the model, or None
@@ -150,6 +162,14 @@ def compose_images(
 
     # Pro defaults to 2K when no explicit size was given (same cost as 1K)
     image_size = default_size_for_model(model, image_size)
+
+    config = build_generate_config(
+        model,
+        aspect_ratio=aspect_ratio,
+        image_size=image_size,
+        background=background_for(model, transparent),
+        thinking_level=thinking_level,
+    )
 
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
@@ -174,20 +194,6 @@ def compose_images(
     # Build contents: instruction first, then images
     contents = [instruction] + images
 
-    # Build config
-    config_kwargs = {"response_modalities": ["TEXT", "IMAGE"]}
-
-    image_config_kwargs = {}
-    if aspect_ratio:
-        image_config_kwargs["aspect_ratio"] = aspect_ratio
-    if image_size:
-        image_config_kwargs["image_size"] = image_size
-
-    if image_config_kwargs:
-        config_kwargs["image_config"] = types.ImageConfig(**image_config_kwargs)
-
-    config = types.GenerateContentConfig(**config_kwargs)
-
     response = client.models.generate_content(
         model=model,
         contents=contents,
@@ -210,8 +216,8 @@ def compose_images(
         img_bytes.seek(0)
         pil_image = Image.open(img_bytes)
 
-    # Apply transparency conversion if requested
-    if transparent:
+    # Nano Banana 3 already returned native alpha; other models get the white key
+    if uses_white_key(model, transparent):
         pil_image = make_transparent(pil_image, tolerance, edge_tolerance)
 
     image = pil_image
@@ -242,6 +248,7 @@ def compose_images(
         tolerance=tolerance,
         edge_tolerance=edge_tolerance,
         source_images=image_paths,
+        thinking_level=thinking_level,
     )
 
     return text_response
@@ -266,14 +273,20 @@ def main():
     parser.add_argument(
         "--aspect",
         "-a",
-        choices=["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"],
-        help="Output aspect ratio",
+        choices=ASPECT_RATIO_CHOICES,
+        help="Output aspect ratio (1:4, 4:1, 1:8, 8:1 not on the pro model)",
     )
     parser.add_argument(
         "--size",
         "-s",
-        choices=["1K", "2K", "4K"],
-        help="Output resolution (default: 1K; pro model defaults to 2K)",
+        choices=IMAGE_SIZE_CHOICES,
+        help="Output resolution (default: 1K; pro model defaults to 2K; 8K is "
+        "gemini-nano-banana-3 only)",
+    )
+    parser.add_argument(
+        "--thinking",
+        choices=THINKING_LEVEL_CHOICES,
+        help="Thinking level (model default when omitted; see the model table in SKILL.md)",
     )
     parser.add_argument(
         "--format",
@@ -286,7 +299,8 @@ def main():
         "--transparent",
         "-t",
         action="store_true",
-        help="Convert white background to transparent (requires PNG format)",
+        help="Transparent background (requires PNG format): native alpha on "
+        "gemini-nano-banana-3, white-to-transparent conversion on other models",
     )
     parser.add_argument(
         "--tolerance",
@@ -317,6 +331,7 @@ def main():
             transparent=args.transparent,
             tolerance=args.tolerance,
             edge_tolerance=args.edge_tolerance,
+            thinking_level=args.thinking,
         )
 
         print(f"Composed image saved to: {args.output}")

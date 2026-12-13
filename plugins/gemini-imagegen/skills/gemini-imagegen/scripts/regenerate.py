@@ -3,9 +3,11 @@
 Regenerate images from .prompt sidecar files.
 
 Reads existing .prompt metadata and dispatches to the correct script:
-  - edit sidecars (source_image) -> edit_image
+  - Nano Banana 3 task sidecars (type: upscale, layered_svg, layers,
+    segmentation, perception) -> nano_banana_3
+  - edit sidecars (source_image) -> edit_image (with mask_image -> hard-mask edit)
   - composition sidecars (source_images) -> compose_images
-  - SVG sidecars (format: svg) -> generate_svg
+  - SVG sidecars (format: svg, no task type) -> generate_svg
   - text-only sidecars -> generate_image
 
 Useful for bulk regeneration after model upgrades or with new reference images.
@@ -14,7 +16,7 @@ Usage:
     python regenerate.py path/to/image.prompt                    # Dry run (single file)
     python regenerate.py path/to/illustrations/ --recursive      # Dry run (batch)
     python regenerate.py path/to/illustrations/ -r --execute     # Regenerate all
-    python regenerate.py path/to/ -r --execute --raster-model gemini-nano-banana-2.1
+    python regenerate.py path/to/ -r --execute --raster-model gemini-nano-banana-3
 
 Examples:
     # Preview what would be regenerated
@@ -22,9 +24,9 @@ Examples:
 
     # Regenerate all with a new model (raster only)
     python regenerate.py ./frontend/public/images/illustrations/ -r --execute \
-        --raster-model gemini-nano-banana-2.1
+        --raster-model gemini-nano-banana-3
 
-    # Filter by type: svg, raster, edit, or composition
+    # Filter by type: svg, raster, edit, composition, or nano-banana-3
     python regenerate.py ./assets/ -r --execute --filter svg
     python regenerate.py ./assets/ -r --execute --filter edit
 
@@ -49,9 +51,47 @@ from generate_image import generate_image
 from generate_svg import generate_svg
 from edit_image import edit_image
 from compose_images import compose_images
-from models import DEFAULT_MODEL
+from models import DEFAULT_MODEL, NANO_BANANA_3, NANO_BANANA_3_MODELS
+from nano_banana_3 import (
+    TASK_TYPES,
+    decompose_layers,
+    generate_layered_svg,
+    perceive,
+    segment_objects,
+    upscale_images,
+)
 
-DISPATCH_LABELS = {"generate": "GEN", "edit": "EDIT", "compose": "COMP"}
+DISPATCH_LABELS = {
+    "generate": "GEN",
+    "edit": "EDIT",
+    "compose": "COMP",
+    "upscale": "UPSC",
+    "layered_svg": "LSVG",
+    "layers": "LAYR",
+    "segmentation": "SEGM",
+    "perception": "PERC",
+}
+
+TASK_FUNCTIONS = {
+    "upscale": upscale_images,
+    "layered_svg": generate_layered_svg,
+    "layers": decompose_layers,
+    "segmentation": segment_objects,
+    "perception": perceive,
+}
+
+
+def sidecar_kind(metadata: dict) -> str:
+    """Classify a sidecar: a nano_banana_3 TASK_TYPES value, svg, edit, composition, or raster."""
+    if metadata.get("type") in TASK_TYPES:
+        return metadata["type"]
+    if metadata.get("format", "png") == "svg":
+        return "svg"
+    if "source_image" in metadata:
+        return "edit"
+    if "source_images" in metadata or metadata.get("type") == "composition":
+        return "composition"
+    return "raster"
 
 
 def parse_sidecar(prompt_path: Path) -> dict | None:
@@ -117,6 +157,87 @@ def collect_sidecars(target: Path, recursive: bool) -> list[Path]:
     return []
 
 
+def _resolve_source(prompt_path: Path, image: str) -> str:
+    """Resolve a sidecar image path relative to the sidecar; raise ValueError if missing."""
+    path = Path(image)
+    if not path.is_absolute():
+        path = prompt_path.parent / path
+    if not path.exists():
+        raise ValueError(f"Source image not found: {path}")
+    return str(path)
+
+
+def plan_task_regeneration(
+    metadata: dict,
+    prompt_path: Path,
+    raster_model: str | None,
+    reference_images: list[str] | None = None,
+) -> dict:
+    """Build a regeneration plan for a Nano Banana 3 task sidecar (see nano_banana_3.py)."""
+    kind = metadata["type"]
+    fmt = metadata.get("format", "png")
+    original_model = metadata.get("model", "")
+    model = raster_model or original_model or DEFAULT_MODEL
+    if model not in NANO_BANANA_3_MODELS:
+        raise ValueError(f"{kind} sidecars need {NANO_BANANA_3}; got {model}")
+    if reference_images:
+        print(f"Warning: --reference ignored for {kind} sidecar {prompt_path}", file=sys.stderr)
+
+    prompt = metadata.get("final_prompt") or ""
+    if isinstance(prompt, str):
+        prompt = prompt.strip()
+    if kind != "upscale" and not prompt:
+        raise ValueError("No prompt found in sidecar (checked final_prompt)")
+
+    size = metadata.get("resolution")
+    thinking = metadata.get("thinking_level")
+    if kind == "upscale":
+        kwargs = {
+            "image_paths": [_resolve_source(prompt_path, p) for p in metadata.get("input_images") or []],
+            "image_size": size or "2K",
+            "output_format": fmt,
+        }
+    elif kind == "layered_svg":
+        kwargs = {
+            "prompt": prompt,
+            "aspect_ratio": metadata.get("aspect_ratio"),
+            "image_size": size,
+            "thinking_level": thinking,
+        }
+    else:
+        if not metadata.get("input_image"):
+            raise ValueError(f"No input_image in {kind} sidecar")
+        kwargs = {
+            "input_path": _resolve_source(prompt_path, metadata["input_image"]),
+            "prompt": prompt,
+            "image_size": size,
+            "thinking_level": thinking,
+        }
+        if kind == "layers":
+            kwargs["elements"] = metadata.get("elements")
+        elif kind == "segmentation":
+            kwargs["objects"] = metadata.get("objects")
+            kwargs["centered"] = bool(metadata.get("centered", False))
+            marked = metadata.get("marked_image")
+            kwargs["marked_path"] = _resolve_source(prompt_path, marked) if marked else None
+        else:
+            kwargs["map_type"] = metadata.get("map")
+
+    return {
+        "format": fmt,
+        "is_svg": False,
+        "output_path": str(resolve_output_path(prompt_path, fmt)),
+        "model": model,
+        "original_model": original_model,
+        "model_changed": model != original_model,
+        "kwargs": kwargs,
+        "prompt": prompt,
+        "dispatch": kind,
+        "source_image": None,
+        "source_images": None,
+    }
+
+
 def plan_regeneration(
     metadata: dict,
     prompt_path: Path,
@@ -137,6 +258,9 @@ def plan_regeneration(
         Dict with keys: format, output_path, model, kwargs, prompt,
         dispatch, source_image, source_images
     """
+    if metadata.get("type") in TASK_TYPES:
+        return plan_task_regeneration(metadata, prompt_path, raster_model, reference_images)
+
     fmt = metadata.get("format", "png")
     is_svg = fmt == "svg"
     output_path = resolve_output_path(prompt_path, fmt)
@@ -218,7 +342,10 @@ def plan_regeneration(
             "transparent": metadata.get("transparent", False),
             "tolerance": metadata.get("tolerance", 0),
             "edge_tolerance": metadata.get("edge_tolerance", 0),
+            "thinking_level": metadata.get("thinking_level"),
         }
+        if dispatch == "edit" and metadata.get("mask_image") and not reference_images:
+            kwargs["mask_path"] = _resolve_source(prompt_path, metadata["mask_image"])
         if dispatch == "generate":
             kwargs["content"] = metadata.get("content")
             kwargs["template"] = metadata.get("template")
@@ -243,7 +370,8 @@ def print_plan(plans: list[dict], total_skipped: int) -> None:
     svg_count = sum(1 for p in plans if p["is_svg"])
     edit_count = sum(1 for p in plans if p["dispatch"] == "edit")
     compose_count = sum(1 for p in plans if p["dispatch"] == "compose")
-    generate_count = len(plans) - svg_count - edit_count - compose_count
+    task_count = sum(1 for p in plans if p["dispatch"] in TASK_TYPES)
+    generate_count = len(plans) - svg_count - edit_count - compose_count - task_count
     model_changes = sum(1 for p in plans if p["model_changed"])
 
     dispatch_labels = DISPATCH_LABELS
@@ -263,6 +391,8 @@ def print_plan(plans: list[dict], total_skipped: int) -> None:
         print(f"  Compose (multi-ref):   {compose_count}")
     if svg_count:
         print(f"  Vector (svg):          {svg_count}")
+    if task_count:
+        print(f"  Nano Banana 3 tasks:   {task_count}")
     if model_changes:
         print(f"  Model upgrades:        {model_changes}")
     print()
@@ -275,6 +405,8 @@ def print_plan(plans: list[dict], total_skipped: int) -> None:
         fmt_label = "SVG" if plan["is_svg"] else plan["format"].upper()
         dispatch_label = dispatch_labels.get(plan["dispatch"], "GEN")
         print(f"  [{i:3d}] {fmt_label:4s}  {dispatch_label:4s}  {path}")
+        if plan["dispatch"] in TASK_TYPES and plan["kwargs"].get("input_path"):
+            print(f"               input: {plan['kwargs']['input_path']}")
         if plan["model_changed"]:
             print(f"               model: {model_info}")
         if plan["dispatch"] == "edit" and plan.get("source_image"):
@@ -314,7 +446,13 @@ def execute_regeneration(plans: list[dict]) -> tuple[int, int]:
         print(f"[{i}/{total}] {fmt_label} {dispatch_label} {output_path}{model_note}")
 
         try:
-            if dispatch == "edit":
+            if dispatch in TASK_FUNCTIONS:
+                TASK_FUNCTIONS[dispatch](
+                    output_path=output_path,
+                    model=plan["model"],
+                    **plan["kwargs"],
+                )
+            elif dispatch == "edit":
                 edit_image(
                     input_path=plan["source_image"],
                     instruction=plan["prompt"],
@@ -389,8 +527,9 @@ def main():
     )
     parser.add_argument(
         "--filter",
-        choices=["svg", "raster", "edit", "composition"],
-        help="Only regenerate a specific type: svg, raster, edit, or composition",
+        choices=["svg", "raster", "edit", "composition", "nano-banana-3"],
+        help="Only regenerate a specific type: svg, raster, edit, composition, or "
+        "nano-banana-3 (upscale, layered_svg, layers, segmentation, perception sidecars)",
     )
     parser.add_argument(
         "--reference",
@@ -432,23 +571,16 @@ def main():
             parse_errors += 1
             continue
 
-        fmt = metadata.get("format", "png")
-        is_svg = fmt == "svg"
-
-        has_source_image = "source_image" in metadata
-        has_source_images = "source_images" in metadata or metadata.get("type") == "composition"
-
-        # Apply filter
-        if args.filter == "svg" and not is_svg:
-            skipped += 1
-            continue
-        if args.filter == "raster" and (is_svg or has_source_image or has_source_images):
-            skipped += 1
-            continue
-        if args.filter == "edit" and not has_source_image:
-            skipped += 1
-            continue
-        if args.filter == "composition" and not has_source_images:
+        kind = sidecar_kind(metadata)
+        wanted = {
+            None: True,
+            "svg": kind == "svg",
+            "raster": kind == "raster",
+            "edit": kind == "edit",
+            "composition": kind == "composition",
+            "nano-banana-3": kind in TASK_TYPES,
+        }[args.filter]
+        if not wanted:
             skipped += 1
             continue
 

@@ -3,21 +3,29 @@ import types
 from pathlib import Path
 from unittest.mock import MagicMock
 
-# Stub out google.genai and google.genai.types so the scripts can be imported
-# without the Gemini SDK installed.  We only test pure functions, never the API.
-_google = types.ModuleType("google")
-_google_genai = types.ModuleType("google.genai")
-_google_genai_types = types.ModuleType("google.genai.types")
+# Use the real google-genai SDK (pinned in requirements.txt) so request builders
+# are validated by its pydantic types; no test calls the API. Without the SDK
+# installed, fall back to stubs so the pure-function tests still import.
+try:
+    from google import genai  # noqa: F401
+    from google.genai import types as _real_types  # noqa: F401
 
-# Provide a minimal stand-in for types.ImageConfig and types.GenerateContentConfig
-_google_genai_types.ImageConfig = MagicMock
-_google_genai_types.GenerateContentConfig = MagicMock
-_google_genai.types = _google_genai_types
-_google_genai.Client = MagicMock
-_google.genai = _google_genai
-
-sys.modules.setdefault("google", _google)
-sys.modules.setdefault("google.genai", _google_genai)
-sys.modules.setdefault("google.genai.types", _google_genai_types)
+    HAVE_SDK = True
+except ImportError:
+    HAVE_SDK = False
+    _google = types.ModuleType("google")
+    _google_genai = types.ModuleType("google.genai")
+    _google_genai_types = types.ModuleType("google.genai.types")
+    for _name in (
+        "ImageConfig", "GenerateContentConfig", "ThinkingConfig",
+        "Part", "Blob", "ImageMetadata",
+    ):
+        setattr(_google_genai_types, _name, MagicMock)
+    _google_genai.types = _google_genai_types
+    _google_genai.Client = MagicMock
+    _google.genai = _google_genai
+    sys.modules.setdefault("google", _google)
+    sys.modules.setdefault("google.genai", _google_genai)
+    sys.modules.setdefault("google.genai.types", _google_genai_types)
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))

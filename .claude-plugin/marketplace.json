@@ -12,7 +12,7 @@
     {
       "name": "gemini-imagegen",
       "source": "./plugins/gemini-imagegen",
-      "description": "Image generation and editing using Google Gemini API — Nano Banana 2.1 text-to-image, SVG, multi-turn refinement, transparency, prompt sidecar files, and Nano Banana Pro identity/face preservation"
+      "description": "Image generation and editing using Google Gemini API — Nano Banana 3 text-to-image up to 8K, native transparency, mask edits, upscaling, layered SVG, layer and object extraction, depth/normal maps, multi-turn refinement, prompt sidecar files, and Nano Banana Pro identity/face preservation"
     },
     {
       "name": "conductor",

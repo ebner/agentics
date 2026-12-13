@@ -1,11 +1,11 @@
 {
   "name": "gemini-imagegen",
-  "version": "1.10.0",
-  "description": "Image generation and editing using Google Gemini API — Nano Banana 2.1 text-to-image, SVG, multi-turn refinement, transparency, prompt sidecar files, and Nano Banana Pro identity/face preservation",
+  "version": "1.11.0",
+  "description": "Image generation and editing using Google Gemini API — Nano Banana 3 text-to-image up to 8K, native transparency, mask edits, upscaling, layered SVG, layer and object extraction, depth/normal maps, multi-turn refinement, prompt sidecar files, and Nano Banana Pro identity/face preservation",
   "author": {
     "name": "Hannes Ebner"
   },
   "repository": "https://github.com/ebner/agentics",
   "license": "MIT",
-  "keywords": ["image-generation", "gemini", "svg", "illustration", "ai-art", "face-consistency"]
+  "keywords": ["image-generation", "gemini", "nano-banana", "svg", "illustration", "ai-art", "face-consistency", "upscaling", "transparency"]
 }

@@ -8,7 +8,7 @@ Usage:
 Examples:
     python generate_image.py "A cat in space" cat.jpg
     python generate_image.py "A logo for Acme Corp" logo.png --format png --transparent
-    python generate_image.py "Epic landscape" landscape.png --format png --transparent --edge-tolerance 10
+    python generate_image.py "Epic landscape" landscape.png --aspect 8:1 --size 8K --thinking high
 
 Environment:
     GEMINI_API_KEY - Required API key
@@ -22,14 +22,19 @@ from pathlib import Path
 
 from PIL import Image
 from google import genai
-from google.genai import types
 
 from models import (
     API_VERSION,
+    ASPECT_RATIO_CHOICES,
     DEFAULT_MODEL,
+    IMAGE_SIZE_CHOICES,
     RASTER_MODEL_CHOICES,
+    THINKING_LEVEL_CHOICES,
+    background_for,
+    build_generate_config,
     default_size_for_model,
     extract_text_and_image,
+    uses_white_key,
 )
 
 
@@ -102,6 +107,7 @@ def write_prompt_sidecar(
     edge_tolerance: int,
     content: str | None = None,
     template: str | None = None,
+    thinking_level: str | None = None,
 ) -> str:
     """Write a .prompt sidecar file with generation metadata.
 
@@ -117,6 +123,7 @@ def write_prompt_sidecar(
         edge_tolerance: Edge tolerance used
         content: Optional unique content/description (if using templates)
         template: Optional template text (if using templates)
+        thinking_level: Thinking level if one was requested
 
     Returns:
         Path to the created .prompt file
@@ -135,6 +142,8 @@ def write_prompt_sidecar(
     if transparent:
         lines.append(f"tolerance: {tolerance}")
         lines.append(f"edge_tolerance: {edge_tolerance}")
+    if thinking_level:
+        lines.append(f"thinking_level: {thinking_level}")
     lines.append(f"date: {datetime.now(timezone.utc).isoformat()}")
     lines.append('version: "1.0"')
 
@@ -179,6 +188,7 @@ def generate_image(
     edge_tolerance: int = 0,
     content: str | None = None,
     template: str | None = None,
+    thinking_level: str | None = None,
 ) -> str | None:
     """Generate an image from a text prompt.
 
@@ -187,19 +197,23 @@ def generate_image(
         output_path: Path to save the generated image
         model: Gemini model to use
         aspect_ratio: Aspect ratio (1:1, 16:9, 9:16, etc.)
-        image_size: Resolution (1K, 2K, 4K; pro defaults to 2K when unset)
+        image_size: Resolution (1K, 2K, 4K, 8K; 8K is Nano Banana 3 only;
+            pro defaults to 2K when unset)
         output_format: Output format (png, jpg, webp)
-        transparent: Whether to convert white background to transparent
+        transparent: Transparent background: native RGBA on Nano Banana 3,
+            white-to-transparent conversion on every other model
         tolerance: Color tolerance for white detection (0-255)
         edge_tolerance: Edge expansion tolerance (0 = disabled)
         content: Optional content description (for .prompt sidecar)
         template: Optional template text (for .prompt sidecar)
+        thinking_level: minimal, medium or high (models in models.THINKING_LEVELS)
 
     Returns:
         Any text response from the model, or None
 
     Raises:
-        ValueError: If transparent is True but format is not PNG
+        ValueError: If transparent is True but format is not PNG, or an option
+            is not supported by the model
         EnvironmentError: If GEMINI_API_KEY is not set
         RuntimeError: If no image is generated
     """
@@ -213,25 +227,19 @@ def generate_image(
     # Pro defaults to 2K when no explicit size was given (same cost as 1K)
     image_size = default_size_for_model(model, image_size)
 
+    config = build_generate_config(
+        model,
+        aspect_ratio=aspect_ratio,
+        image_size=image_size,
+        background=background_for(model, transparent),
+        thinking_level=thinking_level,
+    )
+
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         raise EnvironmentError("GEMINI_API_KEY environment variable not set")
 
     client = genai.Client(api_key=api_key, http_options={"api_version": API_VERSION})
-
-    # Build config
-    config_kwargs = {"response_modalities": ["TEXT", "IMAGE"]}
-
-    image_config_kwargs = {}
-    if aspect_ratio:
-        image_config_kwargs["aspect_ratio"] = aspect_ratio
-    if image_size:
-        image_config_kwargs["image_size"] = image_size
-
-    if image_config_kwargs:
-        config_kwargs["image_config"] = types.ImageConfig(**image_config_kwargs)
-
-    config = types.GenerateContentConfig(**config_kwargs)
 
     response = client.models.generate_content(
         model=model,
@@ -256,8 +264,8 @@ def generate_image(
         img_bytes.seek(0)
         pil_image = Image.open(img_bytes)
 
-    # Apply transparency conversion if requested
-    if transparent:
+    # Nano Banana 3 already returned native alpha; other models get the white key
+    if uses_white_key(model, transparent):
         pil_image = make_transparent(pil_image, tolerance, edge_tolerance)
 
     image = pil_image
@@ -289,6 +297,7 @@ def generate_image(
         edge_tolerance=edge_tolerance,
         content=content,
         template=template,
+        thinking_level=thinking_level,
     )
 
     return text_response
@@ -313,14 +322,20 @@ def main():
     parser.add_argument(
         "--aspect",
         "-a",
-        choices=["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"],
-        help="Aspect ratio",
+        choices=ASPECT_RATIO_CHOICES,
+        help="Aspect ratio (1:4, 4:1, 1:8, 8:1 not on the pro model)",
     )
     parser.add_argument(
         "--size",
         "-s",
-        choices=["1K", "2K", "4K"],
-        help="Image resolution (default: 1K; pro model defaults to 2K)",
+        choices=IMAGE_SIZE_CHOICES,
+        help="Image resolution (default: 1K; pro model defaults to 2K; 8K is "
+        "gemini-nano-banana-3 only)",
+    )
+    parser.add_argument(
+        "--thinking",
+        choices=THINKING_LEVEL_CHOICES,
+        help="Thinking level (model default when omitted; see the model table in SKILL.md)",
     )
     parser.add_argument(
         "--format",
@@ -333,7 +348,8 @@ def main():
         "--transparent",
         "-t",
         action="store_true",
-        help="Convert white background to transparent (requires PNG format)",
+        help="Transparent background (requires PNG format): native alpha on "
+        "gemini-nano-banana-3, white-to-transparent conversion on other models",
     )
     parser.add_argument(
         "--tolerance",
@@ -373,6 +389,7 @@ def main():
             edge_tolerance=args.edge_tolerance,
             content=args.content,
             template=args.template,
+            thinking_level=args.thinking,
         )
 
         print(f"Image saved to: {args.output}")

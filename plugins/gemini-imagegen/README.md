@@ -1,6 +1,6 @@
 # Gemini Image Generation Plugin
 
-Image generation and editing using Google's Gemini API (Nano Banana 2.1, plus Nano Banana Pro for identity-preserving edits).
+Image generation and editing using Google's Gemini API (Nano Banana 3, plus Nano Banana Pro for identity-preserving edits).
 
 ## Installation
 
@@ -11,21 +11,24 @@ Image generation and editing using Google's Gemini API (Nano Banana 2.1, plus Na
 
 ## Prerequisites
 
-- `GEMINI_API_KEY` environment variable must be set
+- `GEMINI_API_KEY` environment variable must be set (Nano Banana 3 is on Google's paid tier only)
 - Python 3.10+ (for the generation scripts)
 - Dependencies are auto-installed via virtual environment on first use
 
 ## Features
 
-- Text-to-image generation (1K, 2K, 4K resolution)
-- Image editing with natural language instructions
+- Text-to-image generation (1K, 2K, 4K, and 8K on Nano Banana 3)
+- Image editing with natural language instructions, optionally limited to a PNG mask
+- Upscaling of existing images to 2K, 4K or 8K
 - Identity/face-preserving style transfer and character consistency (Nano Banana Pro, auto-selected; defaults to 2K)
-- SVG vector generation
+- SVG vector generation, and editable layered SVG with a PNG preview (Nano Banana 3)
+- Layer decomposition, object cutouts, and depth / surface-normal / instance maps (Nano Banana 3)
 - Multi-image composition
 - Multi-turn interactive refinement
-- Automatic transparency conversion (white background to transparent)
+- Transparent PNGs: native alpha on Nano Banana 3, white-to-transparent conversion on other models
+- Configurable thinking level (minimal, medium, high)
 - Batch regeneration from `.prompt` sidecar files
-- Multiple aspect ratios (1:1, 16:9, 9:16, etc.)
+- Aspect ratios from 1:8 to 8:1 (the 1:4, 4:1, 1:8 and 8:1 ratios are not available on Nano Banana Pro)
 - Output formats: JPG, PNG, WebP
 
 ## Permissions

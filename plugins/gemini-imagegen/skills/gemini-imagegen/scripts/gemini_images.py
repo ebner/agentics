@@ -28,18 +28,27 @@ from edit_image import write_edit_prompt_sidecar, read_existing_prompt
 from compose_images import write_compose_prompt_sidecar
 from models import (
     API_VERSION,
-    FLASH_MODEL,
+    NANO_BANANA_3,
     PRO_MODEL,
+    background_for,
+    build_generate_config,
     default_size_for_model,
     extract_text_and_image,
+    to_pil,
+    uses_white_key,
 )
 
 
-AspectRatio = Literal["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"]
-ImageSize = Literal["1K", "2K", "4K"]
+AspectRatio = Literal[
+    "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9",
+    "1:4", "4:1", "1:8", "8:1",
+]
+ImageSize = Literal["1K", "2K", "4K", "8K"]
+ThinkingLevel = Literal["minimal", "medium", "high"]
 Model = Literal[
-    "gemini-nano-banana-2.1",
+    "gemini-nano-banana-3",
     "gemini-3-pro-image",
+    "gemini-nano-banana-2.1",
     "gemini-3.1-flash-image",
     "gemini-3.1-flash-image-preview",
     "gemini-3-pro-image-preview",
@@ -51,7 +60,7 @@ OutputFormat = Literal["png", "jpg", "webp"]
 class GeminiImageGenerator:
     """High-level interface for Gemini image generation."""
 
-    NANO_BANANA = FLASH_MODEL          # Nano Banana 2.1 (default)
+    NANO_BANANA = NANO_BANANA_3        # Nano Banana 3 (default)
     NANO_BANANA_PRO = PRO_MODEL        # Nano Banana Pro
     FLASH = "gemini-2.5-flash-image"   # legacy
 
@@ -73,32 +82,29 @@ class GeminiImageGenerator:
 
     def _build_config(
         self,
+        model: str,
         aspect_ratio: AspectRatio | None = None,
         image_size: ImageSize | None = None,
         google_search: bool = False,
+        transparent: bool = False,
+        thinking_level: ThinkingLevel | None = None,
     ) -> types.GenerateContentConfig:
-        """Build generation config."""
-        kwargs = {"response_modalities": ["TEXT", "IMAGE"]}
-
-        img_config = {}
-        if aspect_ratio:
-            img_config["aspect_ratio"] = aspect_ratio
-        if image_size:
-            img_config["image_size"] = image_size
-
-        if img_config:
-            kwargs["image_config"] = types.ImageConfig(**img_config)
-
-        if google_search:
-            kwargs["tools"] = [{"google_search": {}}]
-
-        return types.GenerateContentConfig(**kwargs)
+        """Build generation config, refusing options the model does not support."""
+        return build_generate_config(
+            model,
+            aspect_ratio=aspect_ratio,
+            image_size=image_size,
+            background=background_for(model, transparent),
+            thinking_level=thinking_level,
+            tools=[{"google_search": {}}] if google_search else None,
+        )
 
     def _save_image(
         self,
-        image: Image.Image,
+        image,
         output: Path,
         output_format: OutputFormat,
+        model: str,
         transparent: bool,
         tolerance: int,
         edge_tolerance: int,
@@ -106,9 +112,10 @@ class GeminiImageGenerator:
         """Save image with format and transparency handling.
 
         Args:
-            image: PIL Image to save
+            image: google.genai Image or PIL Image to save
             output: Output file path
             output_format: Output format (png, jpg, webp)
+            model: Model that produced the image (Nano Banana 3 alpha is native)
             transparent: Whether to apply transparency
             tolerance: Color tolerance for white detection
             edge_tolerance: Edge expansion tolerance
@@ -116,8 +123,9 @@ class GeminiImageGenerator:
         Returns:
             The processed image (possibly with transparency applied)
         """
-        # Apply transparency conversion if requested
-        if transparent:
+        image = to_pil(image)
+        # Nano Banana 3 already returned native alpha; other models get the white key
+        if uses_white_key(model, transparent):
             image = make_transparent(image, tolerance, edge_tolerance)
 
         # Ensure output directory exists
@@ -151,6 +159,7 @@ class GeminiImageGenerator:
         google_search: bool = False,
         content: str | None = None,
         template: str | None = None,
+        thinking_level: ThinkingLevel | None = None,
     ) -> tuple[Path, str | None]:
         """Generate an image from a text prompt.
 
@@ -161,12 +170,14 @@ class GeminiImageGenerator:
             aspect_ratio: Output aspect ratio
             image_size: Output resolution
             output_format: Output format (png, jpg, webp)
-            transparent: Convert white background to transparent (requires PNG)
+            transparent: Transparent background (requires PNG): native alpha on
+                Nano Banana 3, white-to-transparent conversion on other models
             tolerance: Color tolerance for white detection (0-255)
             edge_tolerance: Edge expansion tolerance (0 = disabled)
-            google_search: Enable Google Search grounding (Pro only)
+            google_search: Enable Google Search grounding
             content: Optional content description for .prompt sidecar
             template: Optional template text for .prompt sidecar
+            thinking_level: minimal, medium or high (models in models.THINKING_LEVELS)
 
         Returns:
             Tuple of (output path, optional text response)
@@ -184,7 +195,9 @@ class GeminiImageGenerator:
         used_model = model or self.model
         # Pro defaults to 2K when no explicit size was given (same cost as 1K)
         image_size = default_size_for_model(used_model, image_size)
-        config = self._build_config(aspect_ratio, image_size, google_search)
+        config = self._build_config(
+            used_model, aspect_ratio, image_size, google_search, transparent, thinking_level
+        )
 
         response = self.client.models.generate_content(
             model=used_model,
@@ -197,7 +210,9 @@ class GeminiImageGenerator:
         if image is None:
             raise RuntimeError("No image was generated. Check your prompt and try again.")
 
-        self._save_image(image, output, output_format, transparent, tolerance, edge_tolerance)
+        self._save_image(
+            image, output, output_format, used_model, transparent, tolerance, edge_tolerance
+        )
 
         # Write .prompt sidecar file
         write_prompt_sidecar(
@@ -212,6 +227,7 @@ class GeminiImageGenerator:
             edge_tolerance=edge_tolerance,
             content=content,
             template=template,
+            thinking_level=thinking_level,
         )
 
         return output, text
@@ -229,6 +245,7 @@ class GeminiImageGenerator:
         transparent: bool = False,
         tolerance: int = 0,
         edge_tolerance: int = 0,
+        thinking_level: ThinkingLevel | None = None,
     ) -> tuple[Path, str | None]:
         """Edit an existing image.
 
@@ -240,9 +257,11 @@ class GeminiImageGenerator:
             aspect_ratio: Output aspect ratio
             image_size: Output resolution
             output_format: Output format (png, jpg, webp)
-            transparent: Convert white background to transparent (requires PNG)
+            transparent: Transparent background (requires PNG): native alpha on
+                Nano Banana 3, white-to-transparent conversion on other models
             tolerance: Color tolerance for white detection (0-255)
             edge_tolerance: Edge expansion tolerance (0 = disabled)
+            thinking_level: minimal, medium or high (models in models.THINKING_LEVELS)
 
         Returns:
             Tuple of (output path, optional text response)
@@ -271,7 +290,9 @@ class GeminiImageGenerator:
         if input_path_str:
             existing_metadata = read_existing_prompt(input_path_str)
 
-        config = self._build_config(aspect_ratio, image_size)
+        config = self._build_config(
+            used_model, aspect_ratio, image_size, False, transparent, thinking_level
+        )
 
         response = self.client.models.generate_content(
             model=used_model,
@@ -284,7 +305,9 @@ class GeminiImageGenerator:
         if image is None:
             raise RuntimeError("No image was generated. Check your instruction and try again.")
 
-        self._save_image(image, output, output_format, transparent, tolerance, edge_tolerance)
+        self._save_image(
+            image, output, output_format, used_model, transparent, tolerance, edge_tolerance
+        )
 
         # Write .prompt sidecar file with edit history
         write_edit_prompt_sidecar(
@@ -299,6 +322,7 @@ class GeminiImageGenerator:
             edge_tolerance=edge_tolerance,
             input_path=input_path_str or "unknown",
             existing_metadata=existing_metadata,
+            thinking_level=thinking_level,
         )
 
         return output, text
@@ -316,6 +340,7 @@ class GeminiImageGenerator:
         transparent: bool = False,
         tolerance: int = 0,
         edge_tolerance: int = 0,
+        thinking_level: ThinkingLevel | None = None,
     ) -> tuple[Path, str | None]:
         """Compose multiple images into one.
 
@@ -327,9 +352,11 @@ class GeminiImageGenerator:
             aspect_ratio: Output aspect ratio
             image_size: Output resolution
             output_format: Output format (png, jpg, webp)
-            transparent: Convert white background to transparent (requires PNG)
+            transparent: Transparent background (requires PNG): native alpha on
+                Nano Banana 3, white-to-transparent conversion on other models
             tolerance: Color tolerance for white detection (0-255)
             edge_tolerance: Edge expansion tolerance (0 = disabled)
+            thinking_level: minimal, medium or high (models in models.THINKING_LEVELS)
 
         Returns:
             Tuple of (output path, optional text response)
@@ -359,7 +386,9 @@ class GeminiImageGenerator:
                 source_paths.append("inline_image")
                 loaded.append(img)
 
-        config = self._build_config(aspect_ratio, image_size)
+        config = self._build_config(
+            used_model, aspect_ratio, image_size, False, transparent, thinking_level
+        )
         contents = [instruction] + loaded
 
         response = self.client.models.generate_content(
@@ -373,7 +402,9 @@ class GeminiImageGenerator:
         if image is None:
             raise RuntimeError("No image was generated.")
 
-        self._save_image(image, output, output_format, transparent, tolerance, edge_tolerance)
+        self._save_image(
+            image, output, output_format, used_model, transparent, tolerance, edge_tolerance
+        )
 
         # Write .prompt sidecar file
         write_compose_prompt_sidecar(
@@ -387,6 +418,7 @@ class GeminiImageGenerator:
             tolerance=tolerance,
             edge_tolerance=edge_tolerance,
             source_images=source_paths,
+            thinking_level=thinking_level,
         )
 
         return output, text
@@ -406,14 +438,14 @@ class ImageChat:
         self.current_image: Image.Image | None = None
 
     def _create_chat(self):
-        """Create a chat session, applying the Pro 2K default."""
-        config_kwargs = {"response_modalities": ["TEXT", "IMAGE"]}
-        size = default_size_for_model(self.model, None)
-        if size:
-            config_kwargs["image_config"] = types.ImageConfig(image_size=size)
+        """Create a chat session (Pro 2K default; opaque Nano Banana 3 images)."""
         return self.client.chats.create(
             model=self.model,
-            config=types.GenerateContentConfig(**config_kwargs),
+            config=build_generate_config(
+                self.model,
+                image_size=default_size_for_model(self.model, None),
+                background=background_for(self.model, transparent=False),
+            ),
         )
 
     def send(
