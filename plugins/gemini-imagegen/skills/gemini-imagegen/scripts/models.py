@@ -6,8 +6,12 @@ gemini_images.py, generate_svg.py, nano_banana_3.py, and regenerate.py.
 """
 
 import math
+import os
+from io import BytesIO
+from pathlib import Path
 
 from google.genai import types
+from PIL import Image
 
 # GA model IDs (canonical)
 NANO_BANANA_3 = "gemini-nano-banana-3"     # Nano Banana 3 -- default
@@ -58,6 +62,11 @@ THINKING_LEVELS = {
 }
 
 SVG_MIME_TYPE = "image/svg+xml"
+
+# Inline input image types the Gemini API accepts
+ACCEPTED_INPUT_MIME_TYPES = frozenset(
+    {"image/png", "image/jpeg", "image/webp", "image/heic", "image/heif"}
+)
 
 
 def default_size_for_model(model: str, image_size: str | None) -> str | None:
@@ -170,6 +179,28 @@ def image_part(data: bytes, mime_type: str, reference_type: str | None = None) -
     if reference_type:
         kwargs["image_metadata"] = types.ImageMetadata(reference_type=reference_type)
     return types.Part(**kwargs)
+
+
+def inline_image(path: str) -> tuple[bytes, str]:
+    """Return (bytes, MIME type) for an input image, in a type the Gemini API accepts.
+
+    Pillow reports many camera and phone JPEGs as MPO (image/mpo), which the API
+    rejects; those are sent unchanged as image/jpeg. Any other format outside
+    ACCEPTED_INPUT_MIME_TYPES is re-encoded as PNG.
+    """
+    with Image.open(path) as img:
+        mime = "image/jpeg" if img.format == "MPO" else Image.MIME.get(img.format or "", "")
+        if mime in ACCEPTED_INPUT_MIME_TYPES:
+            return Path(path).read_bytes(), mime
+        buffer = BytesIO()
+        img.save(buffer, format="PNG")
+    return buffer.getvalue(), "image/png"
+
+
+def sidecar_relative(path: str, sidecar_path: str) -> str:
+    """Return path relative to the sidecar's directory, which is how regenerate.py resolves it."""
+    sidecar_dir = os.path.dirname(os.path.abspath(sidecar_path))
+    return os.path.relpath(os.path.abspath(path), sidecar_dir)
 
 
 def nearest_aspect_ratio(width: int, height: int, model: str = NANO_BANANA_3) -> str:

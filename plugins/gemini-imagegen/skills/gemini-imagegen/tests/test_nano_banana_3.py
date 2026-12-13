@@ -143,7 +143,7 @@ class TestHardMaskEdit:
         assert _enum(contents[1].image_metadata.reference_type) == "MASK"
         assert contents[1].inline_data.mime_type == "image/png"
         assert contents[2] == "make it red"
-        assert parse_sidecar(out.with_suffix(".prompt"))["mask_image"] == str(mask)
+        assert parse_sidecar(out.with_suffix(".prompt"))["mask_image"] == "mask.png"
 
     def test_mask_size_mismatch_is_refused(self, fake, tmp_path):
         client = fake([_part(_png())])
@@ -185,7 +185,7 @@ class TestUpscale:
         assert call["config"].image_config.aspect_ratio is None
         assert [p.name for p in written] == ["big.png"]
         sidecar = parse_sidecar(tmp_path / "big.prompt")
-        assert sidecar["type"] == "upscale" and sidecar["input_images"] == [str(src)]
+        assert sidecar["type"] == "upscale" and sidecar["input_images"] == ["small.png"]
 
     def test_several_inputs_get_numbered_outputs(self, fake, tmp_path):
         fake([_part(_png()), _part(_png())])
@@ -205,10 +205,12 @@ class TestUpscale:
             nano_banana_3.upscale_images([str(src)], str(tmp_path / "o.png"), "8K")
         assert client.calls == []
 
-    def test_8k_from_2k_input_is_allowed(self, tmp_path):
+    def test_8k_from_2k_input_is_allowed(self, fake, tmp_path):
+        client = fake([_part(_png())])
         src = tmp_path / "two_k.png"
         Image.new("RGB", (2048, 2048)).save(src)
-        nano_banana_3.check_upscale_input(str(src), "8K")  # does not raise
+        nano_banana_3.upscale_images([str(src)], str(tmp_path / "eight_k.png"), "8K")
+        assert client.calls[0]["config"].image_config.image_size == "8K"
 
     def test_wrong_model_is_refused(self, fake, tmp_path):
         fake([_part(_png())])
@@ -326,3 +328,94 @@ class TestSidecarAndNaming:
         assert [p.name for p in nano_banana_3.numbered_paths("o.png", 2, 0, "layer")] == [
             "o_layer0.png", "o_layer1.png",
         ]
+
+
+# ---------------------------------------------------------------------------
+# Input MIME types, sidecar paths, overwrite guard, output extensions
+# ---------------------------------------------------------------------------
+
+from pathlib import Path  # noqa: E402
+
+from models import inline_image  # noqa: E402
+from regenerate import plan_task_regeneration  # noqa: E402
+
+
+class TestInlineImage:
+    def test_png_is_sent_unchanged(self, tmp_path):
+        path = tmp_path / "a.png"
+        path.write_bytes(_png())
+        data, mime = inline_image(str(path))
+        assert mime == "image/png" and data == path.read_bytes()
+
+    def test_mpo_is_sent_as_jpeg(self, tmp_path):
+        path = tmp_path / "camera.jpg"
+        first, second = Image.new("RGB", (8, 8), "red"), Image.new("RGB", (8, 8), "blue")
+        first.save(path, format="MPO", save_all=True, append_images=[second])
+        with Image.open(path) as img:
+            assert img.format == "MPO"
+        data, mime = inline_image(str(path))
+        assert mime == "image/jpeg" and data == path.read_bytes()
+
+    def test_unaccepted_format_is_reencoded_as_png(self, tmp_path):
+        path = tmp_path / "old.bmp"
+        Image.new("RGB", (8, 8), "green").save(path, format="BMP")
+        data, mime = inline_image(str(path))
+        assert mime == "image/png"
+        assert Image.open(io.BytesIO(data)).format == "PNG"
+
+
+class TestSidecarPaths:
+    def test_task_sidecar_paths_resolve_from_another_directory(self, fake, tmp_path, monkeypatch):
+        fake([_part(_png())])
+        (tmp_path / "assets").mkdir()
+        (tmp_path / "assets" / "k.png").write_bytes(_png())
+        monkeypatch.chdir(tmp_path)
+        nano_banana_3.segment_objects("assets/k.png", "assets/cut.png", "extract the mug")
+        sidecar_path = tmp_path / "assets" / "cut.prompt"
+        sidecar = parse_sidecar(sidecar_path)
+        assert sidecar["input_image"] == "k.png"
+        monkeypatch.chdir("/")
+        plan = plan_task_regeneration(sidecar, sidecar_path, raster_model=None)
+        assert Path(plan["kwargs"]["input_path"]).resolve() == (tmp_path / "assets" / "k.png").resolve()
+
+
+class TestOverwriteGuard:
+    def test_upscale_onto_its_input_is_refused(self, fake, tmp_path):
+        client = fake([_part(_png())])
+        src = tmp_path / "hero.png"
+        src.write_bytes(_png())
+        with pytest.raises(ValueError, match="overwrite"):
+            nano_banana_3.upscale_images([str(src)], str(src))
+        assert client.calls == []
+
+    def test_decompose_replacing_input_sidecar_is_refused(self, fake, tmp_path):
+        client = fake([_part(_png())])
+        src = tmp_path / "poster.png"
+        src.write_bytes(_png())
+        with pytest.raises(ValueError, match="overwrite"):
+            nano_banana_3.decompose_layers(str(src), str(tmp_path / "poster.jpg"), "split it")
+        assert client.calls == []
+
+    def test_distinct_output_is_written(self, fake, tmp_path):
+        fake([_part(_png())])
+        src = tmp_path / "hero.png"
+        src.write_bytes(_png())
+        written = nano_banana_3.perceive(str(src), str(tmp_path / "hero_depth.png"), "depth map")
+        assert [p.name for p in written] == ["hero_depth.png"] and written[0].exists()
+
+
+class TestUpscaleExtension:
+    def test_extension_contradicting_format_is_refused(self, fake, tmp_path):
+        client = fake([_part(_png())])
+        src = tmp_path / "x.png"
+        src.write_bytes(_png())
+        with pytest.raises(ValueError, match="extension"):
+            nano_banana_3.upscale_images([str(src)], str(tmp_path / "x_4k.jpg"), "2K", "png")
+        assert client.calls == []
+
+    def test_matching_extension_writes_that_format(self, fake, tmp_path):
+        fake([_part(_png())])
+        src = tmp_path / "x.png"
+        src.write_bytes(_png())
+        written = nano_banana_3.upscale_images([str(src)], str(tmp_path / "x_2k.jpg"), "2K", "jpg")
+        assert Image.open(written[0]).format == "JPEG"

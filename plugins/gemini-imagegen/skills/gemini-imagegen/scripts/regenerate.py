@@ -51,7 +51,7 @@ from generate_image import generate_image
 from generate_svg import generate_svg
 from edit_image import edit_image
 from compose_images import compose_images
-from models import DEFAULT_MODEL, NANO_BANANA_3, NANO_BANANA_3_MODELS
+from models import DEFAULT_MODEL, NANO_BANANA_21, NANO_BANANA_3, NANO_BANANA_3_MODELS
 from nano_banana_3 import (
     TASK_TYPES,
     decompose_layers,
@@ -327,6 +327,22 @@ def plan_regeneration(
         model = raster_model or original_model or DEFAULT_MODEL
 
     model_changed = model != original_model
+
+    # Transparency recorded on any other model came from keying out a white background,
+    # and the prompt asks for that background. Nano Banana 3 would instead request native
+    # alpha against a white-background prompt and skip the white key.
+    if (
+        not is_svg
+        and metadata.get("transparent")
+        and model in NANO_BANANA_3_MODELS
+        and original_model not in NANO_BANANA_3_MODELS
+    ):
+        raise ValueError(
+            f"its transparency was made by keying out a white background on "
+            f"{original_model or 'a pre-Nano Banana 3 model'}, which {NANO_BANANA_3} does not do. "
+            f"Regenerate it with --raster-model {original_model or NANO_BANANA_21}, or rewrite its "
+            f"prompt without the white background and set model: {NANO_BANANA_3}"
+        )
 
     if is_svg:
         kwargs = {

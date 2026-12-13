@@ -38,7 +38,9 @@ from models import (
     default_size_for_model,
     extract_text_and_image,
     image_part,
+    inline_image,
     require_nano_banana_3,
+    sidecar_relative,
     uses_white_key,
 )
 
@@ -61,9 +63,9 @@ def build_mask_contents(input_path: str, mask_path: str, instruction: str) -> li
                 f"The mask is {mask.size[0]}x{mask.size[1]} but the base image is "
                 f"{base_size[0]}x{base_size[1]}; they must match"
             )
-        base_mime = Image.MIME[base.format]
+    base_bytes, base_mime = inline_image(input_path)
     return [
-        image_part(Path(input_path).read_bytes(), base_mime, "BASE_IMAGE"),
+        image_part(base_bytes, base_mime, "BASE_IMAGE"),
         image_part(Path(mask_path).read_bytes(), "image/png", "MASK"),
         instruction,
     ]
@@ -147,9 +149,9 @@ def write_edit_prompt_sidecar(
         lines.append(f"thinking_level: {thinking_level}")
     lines.append(f"date: {datetime.now(timezone.utc).isoformat()}")
     lines.append('version: "1.0"')
-    lines.append(f"source_image: {input_path}")
+    lines.append(f"source_image: {sidecar_relative(input_path, prompt_path)}")
     if mask_path:
-        lines.append(f"mask_image: {mask_path}")
+        lines.append(f"mask_image: {sidecar_relative(mask_path, prompt_path)}")
 
     # Preserve content and template from original if available
     if existing_metadata:

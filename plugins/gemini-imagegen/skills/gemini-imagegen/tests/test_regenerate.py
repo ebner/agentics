@@ -504,3 +504,42 @@ class TestExecuteTaskDispatch:
             "input_path": "/tmp/in.png", "prompt": "depth", "map_type": "depth",
             "image_size": None, "thinking_level": "high",
         }]
+
+
+class TestWhiteKeyTransparencyUpgrade:
+    """A transparent sidecar made by keying out white must not move to native alpha silently."""
+
+    def _metadata(self, model):
+        return {
+            "model": model, "format": "png", "transparent": True,
+            "tolerance": 10, "edge_tolerance": 10,
+            "final_prompt": "An icon. Background: pure white (#FFFFFF).",
+        }
+
+    def test_retarget_to_nano_banana_3_is_refused(self, tmp_path):
+        with pytest.raises(ValueError, match="white background"):
+            plan_regeneration(
+                self._metadata("gemini-nano-banana-2.1"), _make_prompt_path(tmp_path),
+                raster_model="gemini-nano-banana-3", svg_model=None,
+            )
+
+    def test_sidecar_without_model_is_refused_on_the_default(self, tmp_path):
+        metadata = self._metadata("gemini-nano-banana-2.1")
+        del metadata["model"]
+        with pytest.raises(ValueError, match="--raster-model gemini-nano-banana-2.1"):
+            plan_regeneration(metadata, _make_prompt_path(tmp_path), raster_model=None, svg_model=None)
+
+    def test_recorded_model_keeps_the_white_key(self, tmp_path):
+        plan = plan_regeneration(
+            self._metadata("gemini-nano-banana-2.1"), _make_prompt_path(tmp_path),
+            raster_model=None, svg_model=None,
+        )
+        assert plan["model"] == "gemini-nano-banana-2.1"
+        assert plan["kwargs"]["transparent"] is True and plan["kwargs"]["edge_tolerance"] == 10
+
+    def test_native_transparency_sidecar_regenerates_on_nano_banana_3(self, tmp_path):
+        plan = plan_regeneration(
+            self._metadata("gemini-nano-banana-3"), _make_prompt_path(tmp_path),
+            raster_model="gemini-nano-banana-3", svg_model=None,
+        )
+        assert plan["model"] == "gemini-nano-banana-3" and plan["kwargs"]["transparent"] is True

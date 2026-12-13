@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from models import (
+    build_generate_config,
     DEFAULT_MODEL,
     LEGACY_MODELS,
     NANO_BANANA_21,
@@ -138,6 +139,7 @@ class TestValidateRequest:
     @pytest.mark.parametrize("model", [NANO_BANANA_3, NANO_BANANA_21, "gemini-3.1-flash-image"])
     def test_extended_ratios_accepted_on_flash_family(self, model):
         validate_request(model, aspect_ratio="8:1")  # does not raise
+        assert build_generate_config(model, aspect_ratio="8:1").image_config.aspect_ratio == "8:1"
 
     def test_extended_ratio_rejected_on_legacy_2_5(self):
         with pytest.raises(ValueError):

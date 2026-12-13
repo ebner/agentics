@@ -38,6 +38,7 @@ from models import (
     build_generate_config,
     default_size_for_model,
     extract_text_and_image,
+    sidecar_relative,
     uses_white_key,
 )
 
@@ -97,7 +98,7 @@ def write_compose_prompt_sidecar(
     lines.append("")
     lines.append("source_images:")
     for img_path in source_images:
-        lines.append(f'  - "{img_path}"')
+        lines.append(f'  - "{sidecar_relative(img_path, prompt_path)}"')
 
     # Add composition instruction
     lines.append("")

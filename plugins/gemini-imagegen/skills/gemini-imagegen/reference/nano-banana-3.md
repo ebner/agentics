@@ -18,7 +18,10 @@ scripts refuse these options for any other model before making a request.
 | Faster or more careful generation | `--thinking minimal`, `medium` (default) or `high` |
 
 Every command writes a `.prompt` sidecar named after its output path, and
-`regenerate.py` replays it (`--filter nano-banana-3` selects only these).
+`regenerate.py` replays it (`--filter nano-banana-3` selects only these). A
+command refuses to run, before any API call, when an output or its sidecar would
+overwrite an input image or that input's `.prompt` (for example
+`upscale hero.png -o hero.png`); choose a different output name.
 
 ## Transparency (native alpha)
 
@@ -68,6 +71,8 @@ bash "$RUN_SH" nano_banana_3.py upscale a.png b.png c.png -o set.png --size 2K  
   side at least 4,096 px, or more than 2,048 patches of 32x32 px, e.g.
   2048x2048); the script refuses smaller inputs. To reach 8K from 1K, upscale
   to 2K first, then upscale that output to 8K.
+- `--format` (default `png`) sets the output encoding; an `-o` extension that
+  contradicts it (`-o x.jpg` with `--format png`) is refused.
 - Billing follows the actual output tier, capped at the requested one: a
   512x512 input upscaled with `--size 4K` returns 2048x2048 and bills as 2K.
 

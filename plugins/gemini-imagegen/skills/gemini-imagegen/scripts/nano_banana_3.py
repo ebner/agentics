@@ -37,10 +37,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
-from PIL import Image
+from PIL import Image, ImageOps
 from google import genai
 
 from models import (
+    inline_image,
+    sidecar_relative,
     API_VERSION,
     ASPECT_RATIO_CHOICES,
     NANO_BANANA_3,
@@ -198,17 +200,46 @@ def numbered_paths(output_path: str, count: int, start: int = 1, prefix: str = "
     return [path.with_name(f"{path.stem}_{prefix}{n}{path.suffix}") for n in range(start, start + count)]
 
 
+# Sidecar fields that hold input image paths; written relative to the sidecar,
+# which is how regenerate.py resolves them
+_PATH_FIELDS = ("input_image", "marked_image", "input_images")
+
+
 def write_task_sidecar(output_path: str, fields: dict, prompt: str | None) -> str:
     """Write OUTPUT.prompt for a Nano Banana 3 task; None-valued fields are omitted."""
+    prompt_path = Path(output_path).with_suffix(".prompt")
     data = {k: v for k, v in fields.items() if v is not None}
+    for key in _PATH_FIELDS:
+        if isinstance(data.get(key), str):
+            data[key] = sidecar_relative(data[key], prompt_path)
+        elif isinstance(data.get(key), list):
+            data[key] = [sidecar_relative(item, prompt_path) for item in data[key]]
     data["date"] = datetime.now(timezone.utc).isoformat()
     data["version"] = "1.0"
     if prompt:
         data["final_prompt"] = prompt
-    prompt_path = Path(output_path).with_suffix(".prompt")
     body = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=1000)
     prompt_path.write_text(f"---\n{body}---\n")
     return str(prompt_path)
+
+
+def check_no_clobber(inputs: list[str], paths: list) -> None:
+    """Raise ValueError when any path would overwrite an input image or an input's .prompt."""
+    protected = set()
+    for item in inputs:
+        resolved = Path(item).resolve()
+        protected |= {resolved, resolved.with_suffix(".prompt")}
+    for path in paths:
+        if Path(path).resolve() in protected:
+            raise ValueError(
+                f"{path} would overwrite an input image or its .prompt sidecar; "
+                "choose a different output path"
+            )
+
+
+def _guard(inputs: list[str], output_path: str) -> None:
+    """Check the output path and its sidecar before any API call."""
+    check_no_clobber(inputs, [output_path, Path(output_path).with_suffix(".prompt")])
 
 
 def check_upscale_input(path: str, image_size: str) -> None:
@@ -244,9 +275,8 @@ def _client() -> genai.Client:
 def _file_part(path: str):
     if not os.path.exists(path):
         raise FileNotFoundError(f"Image not found: {path}")
-    with Image.open(path) as img:
-        mime = Image.MIME[img.format]
-    return image_part(Path(path).read_bytes(), mime)
+    data, mime = inline_image(path)
+    return image_part(data, mime)
 
 
 def _save(image, path: Path, output_format: str = "png") -> None:
@@ -283,6 +313,13 @@ def upscale_images(
     require_nano_banana_3(model, "Direct upscaling")
     if not 1 <= len(image_paths) <= 14:
         raise ValueError("Upscaling takes 1 to 14 images")
+    suffix_format = {".png": "png", ".jpg": "jpg", ".jpeg": "jpg", ".webp": "webp"}
+    suffix = Path(output_path).suffix.lower()
+    if suffix in suffix_format and suffix_format[suffix] != output_format:
+        raise ValueError(
+            f"{output_path} has a {suffix} extension but --format is {output_format}; make them match"
+        )
+    _guard(image_paths, output_path)
     for path in image_paths:
         check_upscale_input(path, image_size)
     # Image-only input: a text part or an aspect ratio returns 400 INVALID_ARGUMENT
@@ -291,6 +328,7 @@ def upscale_images(
     if len(images) != len(image_paths):
         raise RuntimeError(f"Expected {len(image_paths)} upscaled images, got {len(images)}")
     outputs = numbered_paths(output_path, len(images))
+    check_no_clobber(image_paths, outputs)
     for image, path in zip(images, outputs):
         _save(image, path, output_format)
     write_task_sidecar(output_path, {
@@ -347,9 +385,10 @@ def decompose_layers(
 ) -> list[Path]:
     """Split an image into full-canvas layers; returns OUTPUT_layer0.png onwards."""
     require_nano_banana_3(model, "Layer decomposition")
+    _guard([input_path], output_path)
     part = _file_part(input_path)
     with Image.open(input_path) as img:
-        aspect_ratio = nearest_aspect_ratio(*img.size)
+        aspect_ratio = nearest_aspect_ratio(*ImageOps.exif_transpose(img).size)
     # background stays AUTO: TRANSPARENT would also strip the background layer
     config = build_generate_config(
         model, aspect_ratio=aspect_ratio, image_size=image_size, thinking_level=thinking_level,
@@ -358,6 +397,7 @@ def decompose_layers(
     if not images:
         raise RuntimeError("No layers were returned.")
     outputs = numbered_paths(output_path, len(images), start=0, prefix="layer")
+    check_no_clobber([input_path], outputs)
     for image, path in zip(images, outputs):
         _save(image, path)
     write_task_sidecar(output_path, {
@@ -382,6 +422,8 @@ def segment_objects(
 ) -> list[Path]:
     """Cut objects out onto transparent RGBA PNGs; returns the written paths."""
     require_nano_banana_3(model, "Object segmentation")
+    inputs = [input_path] + ([marked_path] if marked_path else [])
+    _guard(inputs, output_path)
     contents = [_file_part(input_path)]
     if marked_path:
         contents.append(_file_part(marked_path))
@@ -393,6 +435,7 @@ def segment_objects(
     if not images:
         raise RuntimeError("No cutouts were returned.")
     outputs = numbered_paths(output_path, len(images))
+    check_no_clobber(inputs, outputs)
     for image, path in zip(images, outputs):
         _save(image, path)
     write_task_sidecar(output_path, {
@@ -416,6 +459,7 @@ def perceive(
 ) -> list[Path]:
     """Produce one pixel-aligned perception map at OUTPUT."""
     require_nano_banana_3(model, "Dense visual perception")
+    _guard([input_path], output_path)
     config = build_generate_config(model, image_size=image_size, thinking_level=thinking_level)
     _, images, _ = _call(model, [_file_part(input_path), prompt], config)
     if not images:
