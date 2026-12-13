@@ -1,0 +1,9 @@
+{
+  "name": "socratic-tutor",
+  "version": "1.0.0",
+  "description": "Strict Socratic tutor that teaches a topic to mastery — diagnostic placement, a 0-5 skill map saved between sessions, one question at a time, spaced review across days, and a final assessment. A portable SKILL.md that also runs in Hermes Agent, OpenClaw and Codex CLI",
+  "author": { "name": "Hannes Ebner" },
+  "repository": "https://github.com/ebner/agentics",
+  "license": "MIT",
+  "keywords": ["tutoring", "learning", "socratic-method", "spaced-repetition", "education", "agent-skills"]
+}
