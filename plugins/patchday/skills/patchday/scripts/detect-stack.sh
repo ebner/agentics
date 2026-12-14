@@ -37,8 +37,9 @@ done
 HOTFIX="$(git branch -r 2>/dev/null | grep -cE 'origin/hotfix/' || true)"
 [[ "$HOTFIX" -gt 0 ]] && echo "- hotfix branches on origin: $HOTFIX"
 # The newest release tag anywhere (a develop checkout does not reach a tag made on master)
-# and the newest one HEAD reaches; they differ on a develop/master model.
-LAST_TAG="$(git tag --list --sort=-v:refname | head -1)"
+# and the newest one HEAD reaches; they differ on a develop/master model. Pre-release tags
+# (a version followed by "-", such as v2.0.0-rc1) are not releases and are skipped.
+LAST_TAG="$(git tag --list --sort=-v:refname | grep -Ev '^v?[0-9]+(\.[0-9]+)*-' | head -1)"
 REACHABLE_TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
 echo "- latest tag: ${LAST_TAG:-none}"
 if [[ -n "$REACHABLE_TAG" && "$REACHABLE_TAG" != "$LAST_TAG" ]]; then

@@ -94,7 +94,8 @@ runs in Hermes Agent, OpenClaw and Codex CLI. Adapted from Jane Street's `socrat
 ### patchday
 
 Security patch day for any stack. Triages and merges the open Dependabot/Renovate PRs (merging
-each PR's head so the forge records it as merged), then finds the security fixes no PR covers:
+each PR's head so the forge records it as merged; on squash-only repositories, landing one commit
+per PR and closing each PR with a pointer to it), then finds the security fixes no PR covers:
 advisories in development dependencies that CI scans skip, override pins that a framework bump
 turned into downgrades, container base images that lag their distribution's security
 repository, and runtime lines past their support window. It verifies the combined result with

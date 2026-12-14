@@ -195,6 +195,7 @@ printf 'from alpine:3.20 AS alpine-build\nFROM Build AS final\nFROM --platform=l
 printf 'services:\n  db:\n    image: postgres:16   \r\n' >"$D2/compose.yaml"
 git -C "$D2" add . && git -C "$D2" commit -qm init && git -C "$D2" tag v1.0.0 && git -C "$D2" checkout -qb develop2 && git -C "$D2" commit -q --allow-empty -m dev
 git -C "$D2" checkout -q develop && git -C "$D2" commit -q --allow-empty -m rel && git -C "$D2" tag v1.1.0 && git -C "$D2" checkout -q develop2
+git -C "$D2" tag v1.1.0-rc1 v1.0.0 && git -C "$D2" tag v1.2.0-rc1 v1.1.0
 out="$("$SCRIPTS/detect-stack.sh" "$D2")"
 reject "detect redacts credentials in remote URLs" "$out" "s3cr3t"
 expect "detect parses a lowercase from" "$out" '`alpine:3.20`'
@@ -202,7 +203,41 @@ expect "detect lists an image named like a stage prefix" "$out" '| Dockerfile | 
 reject "detect skips a capitalised stage reference" "$out" '`Build`'
 expect "detect trims compose values" "$out" '| compose.yaml | `postgres:16` |'
 expect "detect reports the newest tag, not only the reachable one" "$out" "latest tag: v1.1.0"
+reject "detect skips a newer pre-release tag" "$out" "latest tag: v1.2.0-rc1"
+reject "detect does not rank a release candidate above its release" "$out" "latest tag: v1.1.0-rc1"
 expect "detect names the reachable tag when it differs" "$out" "latest tag reachable from HEAD: v1.0.0"
+
+# --- squash repositories: one commit per PR via merge --squash and via git apply --3way -------
+Q="$(newrepo squash)"
+printf '<properties>\n  <alpha.version>1.0</alpha.version>\n  <beta.version>2.0</beta.version>\n  <x/>\n  <y/>\n  <z/>\n  <gamma.version>3.0</gamma.version>\n</properties>\n' >"$Q/pom.xml"
+git -C "$Q" add pom.xml && git -C "$Q" commit -qm base && git -C "$Q" tag v1.0.0
+git -C "$Q" checkout -qb pr-alpha && sed -i 's#<alpha.version>1.0#<alpha.version>1.1#' "$Q/pom.xml" && git -C "$Q" commit -qam alpha
+git -C "$Q" checkout -q develop && git -C "$Q" checkout -qb pr-beta && sed -i 's#<beta.version>2.0#<beta.version>2.1#' "$Q/pom.xml" && git -C "$Q" commit -qam beta
+sed -i 's#<gamma.version>3.0#<gamma.version>3.1#' "$Q/pom.xml" && git -C "$Q" commit -qam gamma && echo notes >"$Q/NOTES" && git -C "$Q" add NOTES && git -C "$Q" commit -qm notes
+git -C "$Q" checkout -q develop && echo work >"$Q/work" && git -C "$Q" add work && git -C "$Q" commit -qm "unreleased work"
+git -C "$Q" checkout -qb sweep develop
+git -C "$Q" merge -q --squash pr-alpha >/dev/null 2>&1 && git -C "$Q" commit -qm "alpha (#1)"
+if git -C "$Q" merge -q --squash pr-beta >/dev/null 2>&1; then fail "adjacent squash bumps should conflict (test setup)"; else
+  (cd "$Q" && python3 "$SCRIPTS/reapply-pr-lines.py" pr-beta >/dev/null 2>&1) && rc=0 || rc=$?
+  [[ $rc -eq 0 ]] && ok "reapply resolves a git merge --squash conflict" || fail "reapply after merge --squash exit $rc"
+  git -C "$Q" add -A && git -C "$Q" commit -qm "beta (#2)"
+  expect "squash path keeps both bumps" "$(cat "$Q/pom.xml")" "<beta.version>2.1</beta.version>"
+  expect "squash path keeps the earlier bump" "$(cat "$Q/pom.xml")" "<alpha.version>1.1</alpha.version>"
+  [[ "$(git -C "$Q" rev-list --count develop..sweep)" == 2 && "$(git -C "$Q" rev-list --merges develop..sweep | wc -l | tr -d ' ')" == 0 ]] \
+    && ok "squash path makes one non-merge commit per PR" || fail "squash path history: $(git -C "$Q" log --oneline develop..sweep)"
+fi
+git -C "$Q" checkout -qb hotfix v1.0.0 && sed -i 's#<alpha.version>1.0#<alpha.version>1.1#' "$Q/pom.xml" && git -C "$Q" commit -qam "alpha (#1)"
+MB="$(git -C "$Q" merge-base develop pr-beta)"
+if (cd "$Q" && git diff --binary "$MB" pr-beta | git apply --3way >/dev/null 2>&1); then fail "hotfix apply should conflict (test setup)"; else
+  (cd "$Q" && python3 "$SCRIPTS/reapply-pr-lines.py" pr-beta --base "$MB" >/dev/null 2>&1) && rc=0 || rc=$?
+  [[ $rc -eq 0 ]] && ok "reapply resolves a git apply --3way conflict with --base" || fail "reapply after apply --3way exit $rc"
+  git -C "$Q" add -A && git -C "$Q" commit -qm "beta (#2)"
+  out="$(cat "$Q/pom.xml")"
+  expect "hotfix apply keeps the PR's first commit" "$out" "<beta.version>2.1</beta.version>"
+  expect "hotfix apply keeps the PR's later commit in the same file" "$out" "<gamma.version>3.1</gamma.version>"
+  [[ -f "$Q/NOTES" ]] && ok "hotfix apply keeps the PR's later commit in another file" || fail "hotfix apply lost NOTES"
+  [[ ! -f "$Q/work" ]] && ok "hotfix apply brings in no unreleased integration-branch work" || fail "hotfix apply dragged in unreleased work"
+fi
 
 # --- trivy-scan.sh with a stubbed docker -------------------------------------------------
 STUB="$TMP/stub"; mkdir -p "$STUB"; LOG="$TMP/docker.log"
@@ -226,6 +261,7 @@ TRIVY_IMAGE=aquasec/trivy:latest PATH="$STUB:$PATH" TRIVY_CACHE="$TMP/cache" "$T
 reject "trivy-scan writes nothing when mktemp fails" "$(cat "$LOG")" "save"
 : >"$LOG"; PATH="$STUB:$PATH" TRIVY_CACHE="$TMP/cache" "$TS" image postgres:16 >"$TMP/ts.out" 2>&1 && rc=0 || rc=$?
 [[ $rc -eq 0 ]] && ok "trivy-scan image exits 0 on a clean report" || fail "clean image exit $rc: $(cat "$TMP/ts.out")"
+expect "trivy-scan image lists only fixable findings" "$(grep ' run ' "$LOG")" "--ignore-unfixed"
 expect "trivy-scan pulls a registry image before scanning" "$(head -1 "$LOG")" "docker pull -q -- postgres:16"
 expect "trivy-scan prints the scanned digest" "$(cat "$TMP/ts.out")" "scanned: repo@sha256:feed"
 reject "trivy-scan never mounts the docker socket" "$(cat "$LOG")" "docker.sock"
@@ -237,6 +273,11 @@ reject "trivy-scan --local does not pull" "$(cat "$LOG")" "docker pull"
 mkdir -p "$TMP/src"; PATH="$STUB:$PATH" TRIVY_CACHE="$TMP/cache" "$TS" fs "$TMP/src" >/dev/null 2>&1
 expect "trivy-scan fs mounts the Maven artifact repository" "$(cat "$LOG")" ".m2/repository:/tmp/.m2/repository:ro"
 reject "trivy-scan fs never mounts Maven settings" "$(cat "$LOG")" "$HOME/.m2:"
+expect "trivy-scan fs includes development dependencies by default" "$(grep ' run ' "$LOG")" "--include-dev-deps"
+expect "trivy-scan fs lists only fixable findings" "$(grep ' run ' "$LOG")" "--ignore-unfixed"
+: >"$LOG"; PATH="$STUB:$PATH" TRIVY_CACHE="$TMP/cache" "$TS" fs "$TMP/src" --prod-only >/dev/null 2>&1
+expect "trivy-scan fs --prod-only still scans" "$(grep ' run ' "$LOG")" " fs "
+reject "trivy-scan fs --prod-only drops development dependencies" "$(cat "$LOG")" "--include-dev-deps"
 
 echo "$PASS passed, $FAIL failed"
 [[ $FAIL -eq 0 ]]

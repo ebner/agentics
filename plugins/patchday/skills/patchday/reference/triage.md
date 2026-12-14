@@ -15,7 +15,7 @@ and stopping points) is raised and what verification phase 5 must include.
 | F: image CI never starts | Monitoring, error tracking, proxies, mail, optional compose profiles | Merge after a local smoke test | 2 if the notes or image show breaking changes | start it with the repository's config on a private network; check health and the configured behaviour |
 | G: image major | Major jump of any image | Read the notes and inspect the image (`docker run --rm --entrypoint sh <img> -c 'ls; cat <entrypoint scripts>'`); rewrite the service config | 2 | as F, plus migrations or data steps the notes require |
 | H: security update PR | Opened by the forge for an advisory | Merge first; it often lands on a stale base: regenerate its lockfile on the sweep branch if it conflicts | none | the audit for that ecosystem shows the advisory gone |
-| I: uncovered finding, fix exists | From phase 2 scans, a fixed version is available within the release-age guard | Fix (scanning.md § 5) | 1 if the fix is a class C jump; none otherwise | re-run the scanner that found it |
+| I: uncovered finding, fix exists | From phase 2 scans, a fixed version is available within the release-age guard | Fix (scanning.md § 5) | 1 if the fix is a class C jump; 2 if it is a major jump of a library, tool or image with breaking changes that touch this repository (as class D); none otherwise | re-run the scanner that found it |
 | J: uncovered finding, no fix | No fixed version, or the fix is outside every parent's range | Record an exception with a reason (dev) or ask (production) | 3 for production | the exception mechanism shows it as ignored with the comment in place |
 | K: stale pin | An override sits at or below what the new parent manages | Remove it, or raise it with a fresh reason | none | the resolved version after removal is ≥ the old pin |
 
@@ -27,8 +27,8 @@ Notes:
   and verified together.
 - A forge security update (class H) and a version update for the same package in the same
   manifest: record the lower one as superseded during triage. Close it only under gate 7's rule,
-  after the higher one shows `MERGED` on the forge; if the higher one is deferred, keep both
-  open.
+  after the higher one is done (`MERGED` on the forge, or on a squash repository closed as
+  landed); if the higher one is deferred, keep both open.
 - Group the questions for gates 1 to 3 into one AskUserQuestion call when possible. State for
   each the version jump, the release date, the breaking items that touch this repository, and
   the patch-line alternative.

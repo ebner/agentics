@@ -3,12 +3,15 @@
 
     reapply-pr-lines.py <their-ref> [--base <commit>]
 
-Run inside a repository that is mid-merge (`git merge --no-ff <their-ref>`) or mid-cherry-pick
-(`git cherry-pick <commit>`) and stopped with conflicts. For every conflicted file it takes OUR
+Run inside a repository that is mid-merge (`git merge --no-ff <their-ref>`,
+`git merge --squash <their-ref>`), mid-cherry-pick (`git cherry-pick <commit>`), or after
+`git diff <base> <their-ref> | git apply --3way`, and stopped with conflicts. For every conflicted file it takes OUR
 side, then applies each `-old` / `+new` line pair that the PR changed. That is the exact edit a
 version-bump PR made (a property, a tag, a pin), replayed on top of the other bumps already in
 the sweep branch. Each repaired file is staged; finish with `git commit --no-edit` (or
-`git cherry-pick --continue`).
+`git cherry-pick --continue`); after `git merge --squash` or `git apply`, commit with an
+explicit message (`git commit -m ...`). After `git apply`, `--base` is required: no merge or
+cherry-pick state records what was applied.
 
 The PR's own edits are the diff <base>..<their-ref>, where <base> is, in this order: the
 `--base` argument; the cherry-picked commit's parent when a cherry-pick is in progress; the

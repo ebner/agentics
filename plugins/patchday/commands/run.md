@@ -12,11 +12,14 @@ gates, the verification and the report. This command only maps its arguments ont
 Arguments (`$ARGUMENTS`):
 
 - `--scan-only`: run phases 1 to 3 (orient, inventory and scan, triage) and stop with a report
-  of what would be merged, fixed, deferred and asked. Nothing is written outside a scratch
-  directory, and no branch or commit is created.
+  of what would be merged, fixed, deferred and asked. Nothing is written to the repository, its
+  git state or the forge (outside the scratch directory only tool caches change), and no branch
+  or commit is created.
 - `--push`: answers gate 4 (pushing the integration branch and the release refs, merging PRs
-  on the forge) in advance. Without it, the sweep is merged into the local integration branch and
-  gate 4 is asked before anything leaves the machine.
+  on the forge; on a squash repository, pushing the sweep branch and opening and merging the
+  one sweep PR) in advance. Without it, the sweep is merged into the local integration branch
+  (on a squash repository it stays on its own branch) and gate 4 is asked before anything
+  leaves the machine.
 - `--release none|patch|minor`: `none` stops after phase 6 (landed on the integration branch,
   no release) and always bases the sweep on the integration branch. `patch` or `minor` answers
   gate 5 in advance. Without the flag, the run stops after phase 6 and offers a release.

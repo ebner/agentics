@@ -23,7 +23,13 @@ monorepo with three pnpm apps needs three audits.
 - **List only fixable findings first** (`--ignore-unfixed` for images). An unfixed advisory
   cannot be patched today; note it, do not chase it.
 - **Use the scanner image, not a local install,** when the tool is missing:
-  `<scripts>/trivy-scan.sh fs <dir>` and `<scripts>/trivy-scan.sh image <ref> [more refs]`.
+  `<scripts>/trivy-scan.sh fs <dir> [--prod-only]` (development dependencies are included unless
+  `--prod-only`) and `<scripts>/trivy-scan.sh image [--local] <ref> [more refs]` (`--local` scans
+  an image built in this run instead of pulling the tag from the registry).
+- **Scan-only runs execute no repository code and install nothing into the system or the
+  repository** (ephemeral runners such as `uvx` and the Trivy container, which only fill their
+  caches, are allowed). Rows below marked *not in a scan-only run* do one or the other; in a
+  scan-only run use the Trivy or OSV lockfile scan for that ecosystem instead.
 
 ## 2. Package ecosystems
 
@@ -31,16 +37,16 @@ monorepo with three pnpm apps needs three audits.
 |---|---|---|---|
 | pnpm | `pnpm audit` / `pnpm audit --json` | `pnpm audit --prod --audit-level high` | Exceptions: `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml` (pnpm ≥ 10). |
 | npm | `npm audit --json` | `npm audit --omit=dev --audit-level=high` | Exceptions: none built in; use `overrides`. |
-| yarn (berry) | `yarn npm audit --all --recursive` | `yarn npm audit --environment production` | |
+| yarn (berry) | `yarn npm audit --all --recursive` (not in a scan-only run: runs the committed `yarnPath` release) | `yarn npm audit --environment production` | |
 | bun | `bun audit` | `bun audit --prod` (if supported by the installed version) | Otherwise Trivy/OSV on `bun.lock`. |
 | Maven | `<scripts>/trivy-scan.sh fs <export>` after `./mvnw dependency:resolve` (not in a scan-only run: the wrapper is repository code); or `mvn org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=7` | same | Trivy resolves the parent BOM; scan offline against `~/.m2` (Maven Central rate-limits it). |
-| Gradle | Trivy on `gradle.lockfile`; or the dependency-check Gradle plugin | same | Without lockfiles Trivy sees nothing; say so. |
+| Gradle | Trivy on `gradle.lockfile`; or the dependency-check Gradle plugin (not in a scan-only run: runs the build) | same | Without lockfiles Trivy sees nothing; say so. |
 | uv | `uv export --frozen --all-groups --no-hashes \| uvx pip-audit -r /dev/stdin` | `uv export --frozen --no-dev --no-hashes \| uvx pip-audit -r /dev/stdin` | `osv-scanner scan -L uv.lock` also works. |
 | poetry | `poetry export --with dev -f requirements.txt \| uvx pip-audit -r /dev/stdin` | without `--with dev` | |
 | pip | `uvx pip-audit -r requirements.txt` | same | |
 | Go | `govulncheck ./...` (`go run golang.org/x/vuln/cmd/govulncheck@latest ./...`) | same | Reports only reachable vulnerabilities; also check the `go` directive's toolchain line. |
-| Cargo | `cargo audit` (`cargo install cargo-audit --locked` if missing) | same | `cargo deny check advisories` where `deny.toml` exists. |
-| Ruby | `bundle exec bundler-audit check --update` | same | |
+| Cargo | `cargo audit` (`cargo install cargo-audit --locked` if missing; not in a scan-only run when it is missing) | same | `cargo deny check advisories` where `deny.toml` exists. |
+| Ruby | `bundle exec bundler-audit check --update` (not in a scan-only run: `bundle exec` evaluates the Gemfile) | same | |
 | PHP | `composer audit` | `composer audit --no-dev` | |
 
 Any lockfile: `osv-scanner scan -r .` is a stack-neutral cross-check when Docker or the tool is

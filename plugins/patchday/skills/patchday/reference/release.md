@@ -9,7 +9,9 @@ covers how to find it and what to check around it.
 
 1. **A release script** (`scripts/release.sh <patch|minor|X.Y.Z> [--dry-run]`): gates (clean
    tree, in sync with origin, audits, an end-to-end marker for HEAD), bumps version files, rolls
-   the changelog, tags, and sometimes pushes. Run its dry run first and read what it would do.
+   the changelog, tags, and sometimes pushes. Run its dry run first and read what it would do:
+   a script that pushes needs gate 4, and one whose push triggers a deploy needs gate 6
+   (SKILL.md, side-effects check).
 2. **A dry-run script plus a manual tag:** the script only validates; a pushed `vX.Y.Z` tag
    triggers the release workflow.
 3. **An agent command** (`.claude/commands/release.md`, `post-release.md`): follow it as
@@ -30,7 +32,8 @@ covers how to find it and what to check around it.
 - **From a hotfix branch** cut off the release branch when the integration branch holds
   unreleased work that must not ship yet. Then cherry-pick or merge only the security part, and
   carry the fix back afterwards. Some release scripts do the back-merge; check for version-file
-  conflicts that drop a pin.
+  conflicts that drop a pin. On a squash repository, SKILL.md phase 4 decides whether this base
+  is allowed and how the commits are applied.
 - **Never move an existing tag.** A broken release gets the next patch version.
 
 ## 3. Gates on the released commit
@@ -42,8 +45,9 @@ covers how to find it and what to check around it.
   gates do not (static analysis such as Semgrep, `actionlint`, a lint config that differs from
   the package script).
 - After the push: the tag's CI run must be green before deploying. If the release pushes the
-  integration branch, the release branch and the tag at once, three runs compete for runners.
-  Cancel the integration-branch run when it only carries a version bump, and never the tag run.
+  integration branch, the release branch and the tag at once, three runs compete for runners;
+  wait for all of them. Never cancel a run on a shared branch or a tag: it is a forge write no
+  gate covers, and it can leave a required check without a green run.
 
 ## 4. Deploy
 
