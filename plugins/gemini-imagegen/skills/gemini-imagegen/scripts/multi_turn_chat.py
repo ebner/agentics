@@ -12,7 +12,7 @@ This starts an interactive session where you can:
 - Save images at any point
 
 Commands:
-    /save [filename]  - Save current image
+    /save [filename]  - Save current image (format from the extension; default .png)
     /load <path>      - Load an image into the conversation
     /clear            - Start fresh conversation
     /quit             - Exit
@@ -38,7 +38,11 @@ from models import (
     build_generate_config,
     default_size_for_model,
     extract_text_and_image,
+    resolve_output_format,
+    to_pil,
 )
+
+PIL_FORMATS = {"png": "PNG", "jpg": "JPEG", "webp": "WEBP"}
 
 
 class ImageChat:
@@ -98,7 +102,8 @@ class ImageChat:
         return text_response, image_response
     
     def save_image(self, filename: str | None = None) -> str | None:
-        """Save the current image to a file."""
+        """Save the current image, encoded by the file extension (.png, .jpg/.jpeg,
+        .webp; JPEG for any other extension)."""
         if self.current_image is None:
             return None
         
@@ -108,7 +113,11 @@ class ImageChat:
             filename = f"image_{timestamp}_{self.image_count}.png"
         
         filepath = self.output_dir / filename
-        self.current_image.save(filepath)
+        output_format = resolve_output_format(filepath, None)
+        image = to_pil(self.current_image)
+        if output_format == "jpg" and image.mode not in ("RGB", "L"):
+            image = image.convert("RGB")
+        image.save(filepath, format=PIL_FORMATS[output_format])
         return str(filepath)
     
     def load_image(self, path: str) -> Image.Image:

@@ -45,6 +45,7 @@ from models import (
     sidecar_relative,
     API_VERSION,
     ASPECT_RATIO_CHOICES,
+    FORMAT_BY_SUFFIX,
     NANO_BANANA_3,
     THINKING_LEVEL_CHOICES,
     build_generate_config,
@@ -313,9 +314,8 @@ def upscale_images(
     require_nano_banana_3(model, "Direct upscaling")
     if not 1 <= len(image_paths) <= 14:
         raise ValueError("Upscaling takes 1 to 14 images")
-    suffix_format = {".png": "png", ".jpg": "jpg", ".jpeg": "jpg", ".webp": "webp"}
     suffix = Path(output_path).suffix.lower()
-    if suffix in suffix_format and suffix_format[suffix] != output_format:
+    if suffix in FORMAT_BY_SUFFIX and FORMAT_BY_SUFFIX[suffix] != output_format:
         raise ValueError(
             f"{output_path} has a {suffix} extension but --format is {output_format}; make them match"
         )

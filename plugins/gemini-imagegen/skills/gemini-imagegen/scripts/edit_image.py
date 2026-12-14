@@ -40,6 +40,7 @@ from models import (
     image_part,
     inline_image,
     require_nano_banana_3,
+    resolve_output_format,
     sidecar_relative,
     uses_white_key,
 )
@@ -215,7 +216,7 @@ def edit_image(
     model: str = DEFAULT_MODEL,
     aspect_ratio: str | None = None,
     image_size: str | None = None,
-    output_format: str = "jpg",
+    output_format: str | None = None,
     transparent: bool = False,
     tolerance: int = 0,
     edge_tolerance: int = 0,
@@ -231,7 +232,8 @@ def edit_image(
         model: Gemini model to use
         aspect_ratio: Output aspect ratio
         image_size: Output resolution
-        output_format: Output format (png, jpg, webp)
+        output_format: Output format (png, jpg, webp); None takes it from the
+            output path's extension (.png, .jpg/.jpeg, .webp), else jpg
         transparent: Transparent background: native RGBA on Nano Banana 3
             (an RGBA input keeps its alpha), white-to-transparent conversion
             on every other model
@@ -250,11 +252,13 @@ def edit_image(
         FileNotFoundError: If input image or mask doesn't exist
         RuntimeError: If no image is generated
     """
+    output_format = resolve_output_format(output_path, output_format)
+
     # Validate transparency requires PNG
     if transparent and output_format != "png":
         raise ValueError(
             f"Transparency requires PNG format, but got '{output_format}'. "
-            "Use --format png with --transparent."
+            "Use a .png output path or --format png with --transparent."
         )
 
     # Pro defaults to 2K when no explicit size was given (same cost as 1K)
@@ -397,8 +401,8 @@ def main():
         "--format",
         "-f",
         choices=["png", "jpg", "webp"],
-        default="jpg",
-        help="Output format (default: jpg)",
+        help="Output format (default: taken from the output extension .png, "
+        ".jpg/.jpeg or .webp; jpg for any other extension)",
     )
     parser.add_argument(
         "--transparent",

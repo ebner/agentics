@@ -68,6 +68,18 @@ ACCEPTED_INPUT_MIME_TYPES = frozenset(
     {"image/png", "image/jpeg", "image/webp", "image/heic", "image/heif"}
 )
 
+# Raster output formats keyed by file extension
+FORMAT_BY_SUFFIX = {".png": "png", ".jpg": "jpg", ".jpeg": "jpg", ".webp": "webp"}
+FALLBACK_OUTPUT_FORMAT = "jpg"
+
+
+def resolve_output_format(output_path, requested: str | None) -> str:
+    """Return the raster format to write: an explicit format wins, else the
+    output path's extension, else FALLBACK_OUTPUT_FORMAT for an unknown extension."""
+    if requested:
+        return requested
+    return FORMAT_BY_SUFFIX.get(Path(output_path).suffix.lower(), FALLBACK_OUTPUT_FORMAT)
+
 
 def default_size_for_model(model: str, image_size: str | None) -> str | None:
     """Return the effective image size for a request.
