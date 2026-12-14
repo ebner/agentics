@@ -101,7 +101,8 @@ turned into downgrades, container base images that lag their distribution's secu
 repository, and runtime lines past their support window. It verifies the combined result with
 the project's own gates plus fresh scans of the built images, and finishes with a hotfix
 release through the repository's own release and deploy path. Detects pnpm, npm, yarn, bun,
-Maven, Gradle, uv, poetry, pip, Go, Cargo, Docker/compose and GitHub Actions.
+Maven, Gradle, uv, poetry, pip, Go, Cargo and Docker/compose, and checks GitHub Actions
+workflows for actions not pinned to a commit SHA.
 
 ## License
 

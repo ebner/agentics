@@ -1,6 +1,6 @@
 {
   "name": "patchday",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Security patch day for any stack — triage and merge Dependabot/Renovate PRs, find the CVE fixes no PR covers (dev dependencies, stale pins, lagging base images, end-of-life lines), verify with the project's own gates, then cut and deploy a hotfix release",
   "author": { "name": "Hannes Ebner" },
   "repository": "https://github.com/ebner/agentics",
