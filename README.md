@@ -13,6 +13,7 @@ A collection of advanced Claude Code plugins for research, content generation, a
 /plugin install gemini-imagegen@agentics
 /plugin install conductor@agentics
 /plugin install socratic-tutor@agentics
+/plugin install patchday@agentics
 ```
 
 ## Security and cost
@@ -36,6 +37,12 @@ before you install it:
   standard interpreter or test runner, and asks before installing packages, using the network, or
   running anything that writes outside the exercise's directory. It may search the web to
   fact-check material before teaching it.
+- **patchday** runs your project's build, test and audit commands, pulls and runs scanner and
+  service images through Docker (Trivy, and the images it smoke-tests), reads your forge's
+  pull requests and security alerts with `gh`, and creates a sweep branch. It merges, pushes,
+  tags, releases and deploys only through your repository's own scripts and workflows, and it
+  asks first unless your request already asked for that step (see its README for the full
+  list of confirmation points).
 
 Report a security problem through this repository's private vulnerability reporting (the
 **Security** tab), not through a public issue.
@@ -83,6 +90,18 @@ assessment. Progress is saved per topic, courses can be built from your own code
 and exercise solutions are checked by running them. The skill is a portable `SKILL.md` that also
 runs in Hermes Agent, OpenClaw and Codex CLI. Adapted from Jane Street's `socratic-tutor` skill
 (MIT).
+
+### patchday
+
+Security patch day for any stack. Triages and merges the open Dependabot/Renovate PRs (merging
+each PR's head so the forge records it as merged; on squash-only repositories, landing one commit
+per PR and closing each PR with a pointer to it), then finds the security fixes no PR covers:
+advisories in development dependencies that CI scans skip, override pins that a framework bump
+turned into downgrades, container base images that lag their distribution's security
+repository, and runtime lines past their support window. It verifies the combined result with
+the project's own gates plus fresh scans of the built images, and finishes with a hotfix
+release through the repository's own release and deploy path. Detects pnpm, npm, yarn, bun,
+Maven, Gradle, uv, poetry, pip, Go, Cargo, Docker/compose and GitHub Actions.
 
 ## License
 
