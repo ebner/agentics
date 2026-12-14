@@ -138,6 +138,13 @@ for bad in '{}' '[]' 'not json' '{"SchemaVersion":2,"Results":[{"Target":"x","Vu
 done
 out="$(echo '{"SchemaVersion":2,"Results":null}' | python3 "$SCRIPTS/trivy-summary.py")" && rc=0 || rc=$?
 [[ $rc -eq 0 ]] && ok "summary treats Results:null as an empty report" || fail "Results null exit $rc"
+out="$(echo '{"SchemaVersion":2,"Metadata":{"OS":{"Family":"debian","Name":"13"},"ImageConfig":{"created":null}},"Results":[]}' | python3 "$SCRIPTS/trivy-summary.py")" && rc=0 || rc=$?
+[[ $rc -eq 0 ]] && ok "summary treats a null image date as missing" || fail "created null exit $rc"
+expect "summary prints an unknown image date" "$out" "base: debian 13  image created: ?"
+for bad in '{"SchemaVersion":2,"Metadata":{"OS":"alpine"},"Results":[]}' '{"SchemaVersion":2,"Results":[{"Target":"x","Vulnerabilities":[{"PkgName":null,"InstalledVersion":"1","VulnerabilityID":"C","Severity":"HIGH"}]}]}'; do
+  python3 "$SCRIPTS/trivy-summary.py" <<<"$bad" >/dev/null 2>&1 && rc=0 || rc=$?
+  [[ $rc -eq 2 ]] && ok "summary exits 2 on a wrongly typed field: ${bad:0:45}" || fail "wrong type exit $rc: ${bad:0:45}"
+done
 
 # --- reapply-pr-lines.py regressions (review of PR #6) -------------------------------------
 # A bump of foo must never land on other-foo (whole-line match, not suffix).

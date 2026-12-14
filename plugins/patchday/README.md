@@ -23,6 +23,7 @@ sense, fix the security updates no PR covers, verify, and ship a hotfix release.
   the release type in advance. Without it, the run stops after landing and offers a release.
 - `--deploy`: deploy the release through the repository's documented deploy path once the
   tag's CI is green.
+- `--repo <path>`: the repository to work on (default: the current directory).
 
 The `patchday` skill also triggers on requests such as "go through the Dependabot PRs and merge
 what makes sense" or "check whether we are up to date on CVEs and roll a hotfix".
