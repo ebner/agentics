@@ -34,6 +34,7 @@ from models import (
     build_generate_config,
     default_size_for_model,
     extract_text_and_image,
+    resolve_output_format,
     to_pil,
     uses_white_key,
 )
@@ -152,7 +153,7 @@ class GeminiImageGenerator:
         model: Model | None = None,
         aspect_ratio: AspectRatio | None = None,
         image_size: ImageSize | None = None,
-        output_format: OutputFormat = "jpg",
+        output_format: OutputFormat | None = None,
         transparent: bool = False,
         tolerance: int = 0,
         edge_tolerance: int = 0,
@@ -169,7 +170,8 @@ class GeminiImageGenerator:
             model: Override default model
             aspect_ratio: Output aspect ratio
             image_size: Output resolution
-            output_format: Output format (png, jpg, webp)
+            output_format: Output format (png, jpg, webp); None takes it from the
+                output path's extension (.png, .jpg/.jpeg, .webp), else jpg
             transparent: Transparent background (requires PNG): native alpha on
                 Nano Banana 3, white-to-transparent conversion on other models
             tolerance: Color tolerance for white detection (0-255)
@@ -185,10 +187,11 @@ class GeminiImageGenerator:
         Raises:
             ValueError: If transparent is True but format is not PNG
         """
+        output_format = resolve_output_format(output, output_format)
         if transparent and output_format != "png":
             raise ValueError(
                 f"Transparency requires PNG format, but got '{output_format}'. "
-                "Use output_format='png' with transparent=True."
+                "Use a .png output path or output_format='png' with transparent=True."
             )
 
         output = Path(output)
@@ -241,7 +244,7 @@ class GeminiImageGenerator:
         model: Model | None = None,
         aspect_ratio: AspectRatio | None = None,
         image_size: ImageSize | None = None,
-        output_format: OutputFormat = "jpg",
+        output_format: OutputFormat | None = None,
         transparent: bool = False,
         tolerance: int = 0,
         edge_tolerance: int = 0,
@@ -256,7 +259,8 @@ class GeminiImageGenerator:
             model: Override default model
             aspect_ratio: Output aspect ratio
             image_size: Output resolution
-            output_format: Output format (png, jpg, webp)
+            output_format: Output format (png, jpg, webp); None takes it from the
+                output path's extension (.png, .jpg/.jpeg, .webp), else jpg
             transparent: Transparent background (requires PNG): native alpha on
                 Nano Banana 3, white-to-transparent conversion on other models
             tolerance: Color tolerance for white detection (0-255)
@@ -269,10 +273,11 @@ class GeminiImageGenerator:
         Raises:
             ValueError: If transparent is True but format is not PNG
         """
+        output_format = resolve_output_format(output, output_format)
         if transparent and output_format != "png":
             raise ValueError(
                 f"Transparency requires PNG format, but got '{output_format}'. "
-                "Use output_format='png' with transparent=True."
+                "Use a .png output path or output_format='png' with transparent=True."
             )
 
         output = Path(output)
@@ -336,7 +341,7 @@ class GeminiImageGenerator:
         model: Model | None = None,
         aspect_ratio: AspectRatio | None = None,
         image_size: ImageSize | None = None,
-        output_format: OutputFormat = "jpg",
+        output_format: OutputFormat | None = None,
         transparent: bool = False,
         tolerance: int = 0,
         edge_tolerance: int = 0,
@@ -351,7 +356,8 @@ class GeminiImageGenerator:
             model: Override default model (Pro recommended)
             aspect_ratio: Output aspect ratio
             image_size: Output resolution
-            output_format: Output format (png, jpg, webp)
+            output_format: Output format (png, jpg, webp); None takes it from the
+                output path's extension (.png, .jpg/.jpeg, .webp), else jpg
             transparent: Transparent background (requires PNG): native alpha on
                 Nano Banana 3, white-to-transparent conversion on other models
             tolerance: Color tolerance for white detection (0-255)
@@ -364,10 +370,11 @@ class GeminiImageGenerator:
         Raises:
             ValueError: If transparent is True but format is not PNG
         """
+        output_format = resolve_output_format(output, output_format)
         if transparent and output_format != "png":
             raise ValueError(
                 f"Transparency requires PNG format, but got '{output_format}'. "
-                "Use output_format='png' with transparent=True."
+                "Use a .png output path or output_format='png' with transparent=True."
             )
 
         output = Path(output)

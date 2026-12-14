@@ -469,7 +469,8 @@ request "Background: pure white (#FFFFFF)" so the white key can remove it.
 
 - All generated images include SynthID watermarks
 - Every generation creates a `.prompt` sidecar file for reproducibility
-- `--transparent` requires PNG format (will error with jpg/webp)
+- The output encoding follows the output extension (`.png`, `.jpg`/`.jpeg`, `.webp`); an explicit `--format` overrides it, and any other extension is written as JPEG
+- `--transparent` requires PNG output, from a `.png` path or `--format png` (will error with jpg/webp)
 - Image-only mode (`responseModalities: ["IMAGE"]`) won't work with Google Search grounding
 - For editing, describe changes conversationally—the model understands semantic masking
 - Nano Banana defaults to 1K for speed; Pro auto-defaults to 2K. Use `--size 4K` for print-scale quality and `--size 8K` (Nano Banana 3) only when the user asks for it

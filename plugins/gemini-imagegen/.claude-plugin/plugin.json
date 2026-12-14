@@ -1,6 +1,6 @@
 {
   "name": "gemini-imagegen",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "Image generation and editing using Google Gemini API — Nano Banana 3 text-to-image up to 8K, native transparency, mask edits, upscaling, layered SVG, layer and object extraction, depth/normal maps, multi-turn refinement, prompt sidecar files, and Nano Banana Pro identity/face preservation",
   "author": {
     "name": "Hannes Ebner"
