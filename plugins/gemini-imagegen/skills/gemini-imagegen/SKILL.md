@@ -1,10 +1,10 @@
 ---
 name: gemini-imagegen
-description: This skill should be used when generating and editing images using the Gemini API (Nano Banana 2.1 and Nano Banana Pro). It applies when creating images from text prompts, editing existing images, applying style transfers, generating logos with text, creating stickers, product mockups, style-transferring photos of people while keeping them recognizable (identity/face preservation), keeping a character consistent across images, or any image generation/manipulation task. Supports text-to-image, image editing, multi-turn refinement, and composition from multiple reference images.
+description: This skill should be used when generating and editing images using the Gemini API (Nano Banana 3 and Nano Banana Pro). It applies when creating images from text prompts, editing existing images (including mask-constrained edits), applying style transfers, generating logos with text, creating stickers or transparent PNG assets, product mockups, upscaling images up to 8K, producing editable layered SVGs, splitting an image into layers, cutting objects out, producing depth or surface-normal maps, style-transferring photos of people while keeping them recognizable (identity/face preservation), keeping a character consistent across images, or any image generation/manipulation task. Supports text-to-image, image editing, multi-turn refinement, and composition from multiple reference images.
 allowed-tools: Read, Write, Glob, Grep, Task, Bash(find:*gemini-imagegen*), Bash(bash:*gemini-imagegen/scripts/run.sh*)
 ---
 
-# Gemini Image Generation (Nano Banana 2.1 & Pro)
+# Gemini Image Generation (Nano Banana 3 & Pro)
 
 Generate and edit images using Google's Gemini API. The environment variable `GEMINI_API_KEY` must be set.
 
@@ -12,13 +12,14 @@ Generate and edit images using Google's Gemini API. The environment variable `GE
 
 | Model | Alias | Resolution | Use For |
 |-------|-------|------------|---------|
-| `gemini-nano-banana-2.1` | Nano Banana 2.1 | 1K-4K (default 1K) | Default for all generation and editing |
+| `gemini-nano-banana-3` | Nano Banana 3 | 1K-8K (default 1K) | Default for all generation and editing; the only model for the features in `reference/nano-banana-3.md` |
 | `gemini-3-pro-image` | Nano Banana Pro | 1K-4K (default 2K) | Identity/face preservation, character consistency |
 
-Legacy IDs `gemini-3.1-flash-image` (Nano Banana 2),
-`gemini-3.1-flash-image-preview`, `gemini-3-pro-image-preview`, and
-`gemini-2.5-flash-image` remain accepted by all scripts (so old `.prompt`
-sidecars regenerate) but must not be used for new images.
+Legacy IDs `gemini-nano-banana-2.1` (Nano Banana 2.1), `gemini-3.1-flash-image`
+(Nano Banana 2), `gemini-3.1-flash-image-preview`, `gemini-3-pro-image-preview`,
+and `gemini-2.5-flash-image` remain accepted by all scripts (so old `.prompt`
+sidecars regenerate) but must not be used for new images. Nano Banana 3 costs
+the same per image as 2.1 at 1K-4K.
 
 ### Model decision rules
 
@@ -33,8 +34,13 @@ Add `--model gemini-3-pro-image` if AND ONLY IF at least one of these holds:
 3. The user explicitly asks for "pro", "Nano Banana Pro", "high fidelity", or
    "best quality".
 
-In every other case use the default `gemini-nano-banana-2.1`. Do not switch to
+In every other case use the default `gemini-nano-banana-3`. Do not switch to
 Pro because a task merely seems difficult or detailed.
+
+Read `reference/nano-banana-3.md` before running any of these Nano Banana 3-only
+requests, and keep the default model for them: native transparency, `--size 8K`,
+`--mask` edits, upscaling, layered SVG, layer decomposition, object cutouts,
+depth/normal/instance maps, or `--thinking`.
 
 When Pro is selected without an explicit `--size`, the scripts automatically
 request 2K (Pro costs the same at 1K and 2K). An explicit `--size` always wins.
@@ -42,22 +48,24 @@ request 2K (Pro costs the same at 1K and 2K). An explicit `--size` always wins.
 ## Quick Reference
 
 ### Default Settings
-- **Model:** `gemini-nano-banana-2.1` (Nano Banana 2.1); `gemini-3-pro-image` per the Model decision rules
-- **Resolution:** 1K default (2K default when the pro model is selected; options: 1K, 2K, 4K)
-- **Aspect Ratio:** 1:1 (default)
+- **Model:** `gemini-nano-banana-3` (Nano Banana 3); `gemini-3-pro-image` per the Model decision rules
+- **Resolution:** 1K default (2K default when the pro model is selected)
+- **Aspect Ratio:** model's choice when omitted (1:1 for text-only prompts)
 - **Format:** jpg (default, options: png, jpg, webp)
 - **Transparency:** disabled (use `--transparent` to enable)
+- **Thinking:** model default (`--thinking minimal|medium|high` on generate, edit and compose)
 
 ### Available Aspect Ratios
-`1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`, `16:9`, `21:9`
+`1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`, `16:9`, `21:9`, plus
+`1:4`, `4:1`, `1:8`, `8:1` (not on the pro model)
 
 ### Available Resolutions
-`1K` (default), `2K`, `4K`
+`1K` (default), `2K`, `4K`, `8K` (Nano Banana 3 only, $0.34 per image)
 
 ### Available Output Formats
-- `jpg` (default) - Best for photos, smaller file size
-- `png` - Best for illustrations, supports transparency
-- `webp` - Best compression, supports transparency
+- `jpg` (default) - Best for photos, smallest files
+- `png` - Best for illustrations; lossless; required for `--transparent`
+- `webp` - Best compression for web assets
 
 ## Script Path Setup (run before any script command)
 
@@ -93,15 +101,10 @@ bash "$RUN_SH" edit_image.py me.jpg "Ghibli-style illustration, keep me recogniz
 ### PNG with Transparency
 
 ```bash
-# Generate with transparent background (converts white to transparent)
+# Nano Banana 3: native RGBA (describe only the subject; see PNG Transparency)
 bash "$RUN_SH" generate_image.py \
-    "An illustration with white background" output.png \
+    "A brass compass game icon, isolated on a transparent background" icon.png \
     --format png --transparent
-
-# With edge tolerance for anti-aliasing (recommended for illustrations)
-bash "$RUN_SH" generate_image.py \
-    "An illustration with white background" output.png \
-    --format png --transparent --edge-tolerance 10
 ```
 
 ### Edit Existing Images
@@ -109,9 +112,23 @@ bash "$RUN_SH" generate_image.py \
 ```bash
 bash "$RUN_SH" edit_image.py input.jpg "Add a sunset" output.jpg
 
-# Edit and convert to transparent PNG
-bash "$RUN_SH" edit_image.py input.jpg "Add a sunset" output.png \
-    --format png --transparent
+# Change only the white area of a same-size PNG mask (Nano Banana 3)
+bash "$RUN_SH" edit_image.py input.png "Replace the mug with a terracotta mug" output.png \
+    --format png --mask mug_mask.png
+```
+
+### Nano Banana 3 Tasks
+
+`nano_banana_3.py` covers the tasks that return something other than one
+generated image. Options, constraints and output naming are in
+`reference/nano-banana-3.md`.
+
+```bash
+bash "$RUN_SH" nano_banana_3.py upscale photo.jpg -o photo_4k.png --size 4K
+bash "$RUN_SH" nano_banana_3.py svg-layers "Jazz poster, title 'PARIS JAZZ'" poster.svg --aspect 3:4
+bash "$RUN_SH" nano_banana_3.py decompose poster.png layers.png --element "the gate" --element "the title"
+bash "$RUN_SH" nano_banana_3.py segment kitchen.jpg machine.png --object "red espresso machine"
+bash "$RUN_SH" nano_banana_3.py perceive room.png depth.png --map depth
 ```
 
 ### Multi-Image Composition
@@ -196,17 +213,15 @@ bash "$RUN_SH" regenerate.py ./frontend/public/images/illustrations/ -r --execut
 
 # Regenerate with a new raster model (model upgrade scenario)
 bash "$RUN_SH" regenerate.py ./frontend/public/images/illustrations/ -r --execute \
-    --raster-model gemini-nano-banana-2.1
+    --raster-model gemini-nano-banana-3
 
 # Override SVG model
 bash "$RUN_SH" regenerate.py ./assets/ -r --execute \
     --svg-model gemini-3.1-pro-preview
 
-# Filter by type: svg, raster, edit, or composition
+# Filter by type: svg, raster, edit, composition, or nano-banana-3
 bash "$RUN_SH" regenerate.py ./assets/ -r --execute --filter svg
-bash "$RUN_SH" regenerate.py ./assets/ -r --execute --filter raster
-bash "$RUN_SH" regenerate.py ./assets/ -r --execute --filter edit
-bash "$RUN_SH" regenerate.py ./assets/ -r --execute --filter composition
+bash "$RUN_SH" regenerate.py ./assets/ -r --execute --filter nano-banana-3
 
 # Regenerate with a reference image (overrides sidecar source)
 bash "$RUN_SH" regenerate.py ./hero.prompt --execute --reference ./source.png
@@ -218,7 +233,7 @@ bash "$RUN_SH" regenerate.py ./collage.prompt --execute --reference img1.png img
 bash "$RUN_SH" regenerate.py ./hero-main.prompt --execute
 ```
 
-The script reads each `.prompt` sidecar and auto-detects the dispatch type: edits (has `source_image`), compositions (has `source_images`), SVGs (`format: svg`), or plain text-to-image generation. Each type dispatches to its original script (`edit_image`, `compose_images`, `generate_svg`, or `generate_image`) with the original parameters. Use `--reference` to override or inject reference images. The default invocation is a dry run; review its plan, then re-run with `--execute`.
+The script reads each `.prompt` sidecar and auto-detects the dispatch type: Nano Banana 3 tasks (`type: upscale`, `layered_svg`, `layers`, `segmentation` or `perception`), edits (has `source_image`, plus `mask_image` for mask edits), compositions (has `source_images`), SVGs (`format: svg`), or plain text-to-image generation. Each type dispatches to its original script (`nano_banana_3`, `edit_image`, `compose_images`, `generate_svg`, or `generate_image`) with the original parameters, including `thinking_level`. A task sidecar is skipped with a warning when `--raster-model` names a model other than `gemini-nano-banana-3`. A `transparent: true` sidecar made on any other model is skipped with a warning when it would run on `gemini-nano-banana-3`, because its transparency came from keying out a white background; regenerate it on its recorded model, or remove the white background from its prompt and set `model: gemini-nano-banana-3`. Image paths in new sidecars are recorded relative to the sidecar. Use `--reference` to override or inject reference images (ignored for task sidecars). The default invocation is a dry run; review its plan, then re-run with `--execute`.
 
 ## PNG Transparency
 
@@ -230,12 +245,17 @@ The script reads each `.prompt` sidecar and auto-detects the dispatch type: edit
 
 ### How Transparency Works
 
-The `--transparent` flag converts white background pixels to transparent:
+With `gemini-nano-banana-3`, `--transparent` asks the API for a native RGBA PNG
+(`background: TRANSPARENT`). Do not mention a white, black, solid or
+checkerboard background in the prompt; describe only the subject. The tolerance
+flags below are ignored for this model.
+
+With every other model, `--transparent` converts white background pixels to transparent:
 
 1. **Pass 1:** Convert pixels matching pure white (#FFFFFF) to transparent
 2. **Pass 2:** (with `--edge-tolerance`) Expand transparency to near-white pixels adjacent to already-transparent pixels
 
-### Tolerance Options
+### Tolerance Options (models other than Nano Banana 3)
 
 | Flag | Default | Description |
 |------|---------|-------------|
@@ -246,13 +266,12 @@ The `--transparent` flag converts white background pixels to transparent:
 
 This converts pure white backgrounds while cleaning up anti-aliased edges, without affecting light colors in the illustration interior.
 
-### Example: Generate Transparent Illustration
+### Example: Transparent Illustration (Nano Banana 3)
 
 ```bash
 bash "$RUN_SH" generate_image.py \
-    "Create an empty state illustration in soft minimalism style. Background: pure white (#FFFFFF)." \
-    empty-state.png \
-    --format png --transparent --edge-tolerance 10 --aspect 1:1
+    "Create an empty state illustration in soft minimalism style, isolated on a transparent background." \
+    empty-state.png --format png --transparent --aspect 1:1
 ```
 
 ### Example: Convert Existing JPG to Transparent PNG
@@ -275,13 +294,11 @@ The `.prompt` file is created alongside the image:
 
 ```yaml
 ---
-model: gemini-nano-banana-2.1
+model: gemini-nano-banana-3
 aspect_ratio: "1:1"
 resolution: 1K
 format: png
-transparent: true
-tolerance: 0
-edge_tolerance: 10
+transparent: false
 date: 2026-01-12T15:30:00Z
 version: "1.0"
 
@@ -293,7 +310,6 @@ template: |
   Create an empty state illustration in soft minimalism style.
   Style requirements:
   - Primary color: teal (#3D9A8B) with lighter tints
-  - Background: pure white (#FFFFFF)
   # [remaining style-requirement bullets go here]
   Subject: {content}
 
@@ -301,7 +317,6 @@ final_prompt: |
   Create an empty state illustration in soft minimalism style.
   Style requirements:
   - Primary color: teal (#3D9A8B) with lighter tints
-  - Background: pure white (#FFFFFF)
   # [remaining style-requirement bullets go here]
   Subject: An empty document inbox with a single document floating gently,
   suggesting the space is ready to be filled.
@@ -315,21 +330,9 @@ edit_history: []
 ```bash
 bash "$RUN_SH" generate_image.py \
     "Full prompt here..." output.png \
-    --format png --transparent \
+    --format png \
     --content "Brief description of unique content" \
     --template "The template text that was used"
-```
-
-## Output Format Options
-
-| Format | Best For | Transparency | Notes |
-|--------|----------|--------------|-------|
-| `jpg` (default) | Photos, realistic images | No | Smallest files |
-| `png` | Illustrations, graphics | Yes (required for `--transparent`) | Lossless, larger files |
-| `webp` | Web assets | Yes | Best compression |
-
-```bash
-bash "$RUN_SH" generate_image.py "prompt" output.png --format png --transparent
 ```
 
 ## Direct API Patterns (fallback only)
@@ -338,8 +341,9 @@ Always prefer the CLI scripts above. If a task needs the google-genai SDK
 directly (Google Search grounding, custom pipelines), read
 `reference/api-patterns.md` in this skill directory for the API patterns:
 basic generation, resolution/aspect config, editing, multi-turn chat,
-search grounding, multi-reference composition, and how to skip `part.thought`
-parts (both `gemini-nano-banana-2.1` and `gemini-3-pro-image` are thinking models).
+search grounding, multi-reference composition, Nano Banana 3 request fields, and
+how to skip `part.thought` parts (`gemini-nano-banana-3`, `gemini-nano-banana-2.1`
+and `gemini-3-pro-image` are thinking models).
 
 ## SVG Vector Generation (Gemini 3.1 Pro)
 
@@ -347,7 +351,7 @@ Gemini 3.1 Pro can generate SVG markup directly as code output. This uses the **
 
 ### When to use SVG vs Raster (PNG/JPG)
 
-| Use SVG | Use Raster (Nano Banana 2.1) |
+| Use SVG | Use Raster (Nano Banana 3) |
 |---------|-----------------------------|
 | Icons and simple UI graphics | Branded illustrations (style guide) |
 | Animated elements (loaders, transitions) | Photorealistic or painterly scenes |
@@ -355,7 +359,7 @@ Gemini 3.1 Pro can generate SVG markup directly as code output. This uses the **
 | Assets that must scale to any size | Empty states with rich visual detail |
 | Interactive web elements | Feature illustrations, hero images |
 
-**Rule of thumb:** If the asset is geometric/flat and needs to scale — use SVG. If it's illustrative/painterly and has a fixed display size — use raster.
+**Rule of thumb:** If the asset is geometric/flat and needs to scale — use SVG. If it's illustrative/painterly and has a fixed display size — use raster. If it is a poster, flyer or logo whose text and groups must stay editable, use `nano_banana_3.py svg-layers` (layered SVG from the image model).
 
 ### CLI Script
 
@@ -435,7 +439,7 @@ with open("output.svg", "w") as f:
 - Output quality depends on scene complexity — simple icons are excellent, photorealistic scenes are poor
 - Results vary between runs — regenerate if the first attempt isn't right
 - Not suitable for richly-shaded branded illustration styles (soft shadows, diffused lighting, complex layered motifs)
-- Cannot edit existing raster images — use Nano Banana 2.1 for that
+- Cannot edit existing raster images — use Nano Banana 3 for that
 - A `.prompt` sidecar file is created alongside the SVG, same as for raster images
 
 ## Prompting Best Practices
@@ -457,10 +461,9 @@ Describe lighting setup and surface:
 > "Studio-lit product photo on polished concrete, three-point softbox setup, 45-degree angle"
 
 ### For Transparent Backgrounds
-Always request pure white backgrounds in the prompt:
-> "...Background: pure white (#FFFFFF)..."
-
-Then use `--format png --transparent` to convert white to transparent.
+On Nano Banana 3, describe only the subject (or "isolated on a transparent
+background") and use `--format png --transparent`. On every other model,
+request "Background: pure white (#FFFFFF)" so the white key can remove it.
 
 ## Notes
 
@@ -469,7 +472,7 @@ Then use `--format png --transparent` to convert white to transparent.
 - `--transparent` requires PNG format (will error with jpg/webp)
 - Image-only mode (`responseModalities: ["IMAGE"]`) won't work with Google Search grounding
 - For editing, describe changes conversationally—the model understands semantic masking
-- Flash defaults to 1K for speed; Pro auto-defaults to 2K. Use `--size 4K` when print-scale quality is required
+- Nano Banana defaults to 1K for speed; Pro auto-defaults to 2K. Use `--size 4K` for print-scale quality and `--size 8K` (Nano Banana 3) only when the user asks for it
 
 ## Error Handling
 
@@ -480,6 +483,7 @@ If the script fails:
 - Ensure the output directory is writable
 - If no image is generated, try making the prompt more specific about wanting an image
 - If using `--transparent` with non-PNG format, you'll get a validation error
+- An option the chosen model does not support (8K, an extended aspect ratio, `--mask`, a thinking level) fails before any request, naming the model it needs
 
 ## Best Practices
 
@@ -487,7 +491,7 @@ If the script fails:
 2. For logos/graphics, use `--aspect 1:1`
 3. For social media posts, use 9:16 for stories or 1:1 for posts
 4. For wallpapers, use 16:9 or 21:9
-5. For UI illustrations that need transparency, use `--format png --transparent --edge-tolerance 10`
-6. Always request white backgrounds in prompts when you need transparency
+5. For UI illustrations that need transparency, use `--format png --transparent` (add `--edge-tolerance 10` on models other than Nano Banana 3)
+6. Follow the For Transparent Backgrounds rule for the model in use
 7. Keep `.prompt` sidecar files alongside images for reproducibility
 8. When a real person must stay recognizable, follow the Model decision rules and the Subject & Face Consistency recipes (pro model + preservation clauses)

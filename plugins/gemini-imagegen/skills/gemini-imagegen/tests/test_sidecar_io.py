@@ -73,12 +73,13 @@ class TestWriteEditPromptSidecar:
             transparent=False,
             tolerance=0,
             edge_tolerance=0,
-            input_path="source.png",
+            input_path=str(tmp_path / "src" / "source.png"),
         )
         content = (tmp_path / "edited.prompt").read_text()
         parts = content.split("---", 2)
         parsed = yaml.safe_load(parts[1])
-        assert parsed["source_image"] == "source.png"
+        # Recorded relative to the sidecar's folder, which is how regenerate.py resolves it
+        assert parsed["source_image"] == "src/source.png"
         assert "make it blue" in parsed["edit_instruction"]
         assert "edit_history" in parsed
 
@@ -150,15 +151,14 @@ class TestWriteComposePromptSidecar:
             transparent=False,
             tolerance=0,
             edge_tolerance=0,
-            source_images=["a.png", "b.png"],
+            source_images=[str(tmp_path / "a.png"), str(tmp_path / "in" / "b.png")],
         )
         content = (tmp_path / "composed.prompt").read_text()
         parts = content.split("---", 2)
         parsed = yaml.safe_load(parts[1])
         assert parsed["type"] == "composition"
         assert isinstance(parsed["source_images"], list)
-        assert "a.png" in parsed["source_images"]
-        assert "b.png" in parsed["source_images"]
+        assert parsed["source_images"] == ["a.png", "in/b.png"]
 
     def test_contains_final_prompt(self, tmp_path):
         output = str(tmp_path / "composed.png")

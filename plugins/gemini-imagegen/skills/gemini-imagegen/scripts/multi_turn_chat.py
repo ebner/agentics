@@ -29,12 +29,13 @@ from pathlib import Path
 
 from PIL import Image
 from google import genai
-from google.genai import types
 
 from models import (
     API_VERSION,
     DEFAULT_MODEL,
     RASTER_MODEL_CHOICES,
+    background_for,
+    build_generate_config,
     default_size_for_model,
     extract_text_and_image,
 )
@@ -65,14 +66,15 @@ class ImageChat:
     
     def _init_chat(self):
         """Initialize or reset the chat session."""
-        config_kwargs = {"response_modalities": ["TEXT", "IMAGE"]}
-        # Pro defaults to 2K (same cost as 1K); no --size flag in chat mode
-        size = default_size_for_model(self.model, None)
-        if size:
-            config_kwargs["image_config"] = types.ImageConfig(image_size=size)
+        # Pro defaults to 2K (same cost as 1K); no --size flag in chat mode.
+        # Nano Banana 3 is asked for opaque images, as the other models return.
         self.chat = self.client.chats.create(
             model=self.model,
-            config=types.GenerateContentConfig(**config_kwargs),
+            config=build_generate_config(
+                self.model,
+                image_size=default_size_for_model(self.model, None),
+                background=background_for(self.model, transparent=False),
+            ),
         )
         self.current_image = None
     

@@ -49,9 +49,10 @@ with source credibility assessment.
 
 ### gemini-imagegen
 
-Image generation and editing using Google's Gemini API (Nano Banana 2.1). Supports text-to-image,
-image editing, SVG vector generation, multi-image composition, multi-turn
-refinement, and automatic transparency conversion. Includes prompt sidecar
+Image generation and editing using Google's Gemini API (Nano Banana 3). Supports text-to-image up
+to 8K, image editing (optionally limited to a mask), upscaling, SVG vector generation and editable
+layered SVG, layer decomposition, object cutouts, depth and surface-normal maps, multi-image
+composition, multi-turn refinement, and transparent PNGs with native alpha. Includes prompt sidecar
 metadata files for reproducibility. Nano Banana Pro support adds
 identity-preserving style transfer and face-consistent composition.
 

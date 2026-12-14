@@ -322,12 +322,20 @@ class TestPlanRegeneration:
         captured = capsys.readouterr()
         assert "Warning" in captured.err
 
-    def test_fallback_model_is_ga_flash(self, tmp_path):
-        """Sidecar with no model field falls back to the GA flash ID."""
+    def test_fallback_model_is_nano_banana_3(self, tmp_path):
+        """Sidecar with no model field falls back to the default, Nano Banana 3."""
         prompt_path = _make_prompt_path(tmp_path)
         metadata = {"format": "png", "final_prompt": "A cat"}
         plan = plan_regeneration(metadata, prompt_path, raster_model=None, svg_model=None)
+        assert plan["model"] == "gemini-nano-banana-3"
+
+    def test_sidecar_recorded_nano_banana_21_is_kept(self, tmp_path):
+        """2.1 sidecars keep regenerating on 2.1 now that it is no longer the default."""
+        prompt_path = _make_prompt_path(tmp_path)
+        metadata = {"format": "png", "final_prompt": "A cat", "model": "gemini-nano-banana-2.1"}
+        plan = plan_regeneration(metadata, prompt_path, raster_model=None, svg_model=None)
         assert plan["model"] == "gemini-nano-banana-2.1"
+        assert plan["model_changed"] is False
 
     def test_sidecar_recorded_legacy_model_wins_over_fallback(self, tmp_path):
         """A recorded preview-era model is kept verbatim (no silent upgrade)."""
@@ -360,3 +368,178 @@ class TestPlanRegeneration:
         assert plan["dispatch"] == "edit"
         assert plan["source_image"] == str(ref)
         assert plan["source_images"] is None
+
+
+# ---------------------------------------------------------------------------
+# Nano Banana 3 task sidecars, masks and thinking levels
+# ---------------------------------------------------------------------------
+
+import regenerate  # noqa: E402
+from regenerate import execute_regeneration, sidecar_kind  # noqa: E402
+
+
+class TestTaskSidecars:
+    def test_layers_sidecar_dispatches_to_layers(self, tmp_path):
+        prompt_path = _make_prompt_path(tmp_path, "poster_layers.prompt")
+        (tmp_path / "poster.png").write_bytes(b"x")
+        metadata = {
+            "model": "gemini-nano-banana-3", "type": "layers", "format": "png",
+            "input_image": "poster.png", "elements": ["gate", "cat"],
+            "thinking_level": "high", "final_prompt": "Decompose this image",
+        }
+        plan = plan_regeneration(metadata, prompt_path, raster_model=None, svg_model=None)
+        assert plan["dispatch"] == "layers"
+        assert plan["output_path"] == str(tmp_path / "poster_layers.png")
+        assert plan["kwargs"]["input_path"] == str(tmp_path / "poster.png")
+        assert plan["kwargs"]["elements"] == ["gate", "cat"]
+        assert plan["kwargs"]["thinking_level"] == "high"
+
+    def test_layered_svg_is_not_routed_to_the_svg_text_model(self, tmp_path):
+        prompt_path = _make_prompt_path(tmp_path, "poster.prompt")
+        metadata = {
+            "model": "gemini-nano-banana-3", "type": "layered_svg", "format": "svg",
+            "final_prompt": "A poster",
+        }
+        plan = plan_regeneration(metadata, prompt_path, raster_model=None, svg_model="gemini-3.1-pro-preview")
+        assert plan["dispatch"] == "layered_svg"
+        assert plan["is_svg"] is False
+        assert plan["model"] == "gemini-nano-banana-3"
+        assert plan["output_path"] == str(tmp_path / "poster.svg")
+
+    def test_upscale_sidecar_needs_no_prompt(self, tmp_path):
+        prompt_path = _make_prompt_path(tmp_path, "big.prompt")
+        (tmp_path / "a.png").write_bytes(b"x")
+        metadata = {
+            "model": "gemini-nano-banana-3", "type": "upscale", "format": "png",
+            "resolution": "4K", "input_images": ["a.png"],
+        }
+        plan = plan_regeneration(metadata, prompt_path, raster_model=None, svg_model=None)
+        assert plan["dispatch"] == "upscale"
+        assert plan["kwargs"] == {
+            "image_paths": [str(tmp_path / "a.png")], "image_size": "4K", "output_format": "png",
+        }
+
+    def test_task_sidecar_refuses_non_nano_banana_3_override(self, tmp_path):
+        prompt_path = _make_prompt_path(tmp_path, "seg.prompt")
+        (tmp_path / "in.png").write_bytes(b"x")
+        metadata = {
+            "model": "gemini-nano-banana-3", "type": "segmentation", "format": "png",
+            "input_image": "in.png", "final_prompt": "Extract the cup",
+        }
+        with pytest.raises(ValueError, match="gemini-nano-banana-3"):
+            plan_regeneration(metadata, prompt_path, raster_model="gemini-nano-banana-2.1", svg_model=None)
+
+    def test_segmentation_marked_image_is_resolved(self, tmp_path):
+        prompt_path = _make_prompt_path(tmp_path, "seg.prompt")
+        (tmp_path / "in.png").write_bytes(b"x")
+        (tmp_path / "marked.png").write_bytes(b"x")
+        metadata = {
+            "model": "gemini-nano-banana-3", "type": "segmentation", "format": "png",
+            "input_image": "in.png", "marked_image": "marked.png", "objects": ["bottle"],
+            "final_prompt": "Extract the bottle",
+        }
+        plan = plan_regeneration(metadata, prompt_path, raster_model=None, svg_model=None)
+        assert plan["kwargs"]["marked_path"] == str(tmp_path / "marked.png")
+        assert plan["kwargs"]["centered"] is False
+
+    def test_missing_task_input_raises(self, tmp_path):
+        prompt_path = _make_prompt_path(tmp_path, "map.prompt")
+        metadata = {
+            "model": "gemini-nano-banana-3", "type": "perception", "format": "png",
+            "input_image": "gone.png", "final_prompt": "depth",
+        }
+        with pytest.raises(ValueError, match="not found"):
+            plan_regeneration(metadata, prompt_path, raster_model=None, svg_model=None)
+
+
+class TestMaskAndThinkingCarryThrough:
+    def test_edit_sidecar_with_mask_passes_mask_path(self, tmp_path):
+        prompt_path = _make_prompt_path(tmp_path, "edited.prompt")
+        (tmp_path / "base.png").write_bytes(b"x")
+        (tmp_path / "mask.png").write_bytes(b"x")
+        metadata = {
+            "model": "gemini-nano-banana-3", "format": "png", "source_image": "base.png",
+            "mask_image": "mask.png", "edit_instruction": "make it red",
+        }
+        plan = plan_regeneration(metadata, prompt_path, raster_model=None, svg_model=None)
+        assert plan["dispatch"] == "edit"
+        assert plan["kwargs"]["mask_path"] == str(tmp_path / "mask.png")
+
+    def test_generate_sidecar_carries_thinking_level(self, tmp_path):
+        prompt_path = _make_prompt_path(tmp_path)
+        metadata = {"format": "png", "final_prompt": "A cat", "thinking_level": "minimal"}
+        plan = plan_regeneration(metadata, prompt_path, raster_model=None, svg_model=None)
+        assert plan["kwargs"]["thinking_level"] == "minimal"
+
+
+class TestSidecarKind:
+    @pytest.mark.parametrize("metadata,kind", [
+        ({"type": "layers", "input_image": "a.png"}, "layers"),
+        ({"type": "layered_svg", "format": "svg"}, "layered_svg"),
+        ({"format": "svg"}, "svg"),
+        ({"source_image": "a.png"}, "edit"),
+        ({"type": "composition"}, "composition"),
+        ({"format": "jpg"}, "raster"),
+    ])
+    def test_classification(self, metadata, kind):
+        assert sidecar_kind(metadata) == kind
+
+
+class TestExecuteTaskDispatch:
+    def test_task_plan_calls_the_task_function(self, monkeypatch, capsys):
+        calls = []
+        monkeypatch.setitem(regenerate.TASK_FUNCTIONS, "perception", lambda **kw: calls.append(kw))
+        plan = {
+            "format": "png", "is_svg": False, "output_path": "/tmp/map.png",
+            "model": "gemini-nano-banana-3", "original_model": "gemini-nano-banana-3",
+            "model_changed": False, "dispatch": "perception", "prompt": "depth",
+            "kwargs": {"input_path": "/tmp/in.png", "prompt": "depth", "map_type": "depth",
+                       "image_size": None, "thinking_level": "high"},
+            "source_image": None, "source_images": None,
+        }
+        successes, failures = execute_regeneration([plan])
+        assert (successes, failures) == (1, 0)
+        assert calls == [{
+            "output_path": "/tmp/map.png", "model": "gemini-nano-banana-3",
+            "input_path": "/tmp/in.png", "prompt": "depth", "map_type": "depth",
+            "image_size": None, "thinking_level": "high",
+        }]
+
+
+class TestWhiteKeyTransparencyUpgrade:
+    """A transparent sidecar made by keying out white must not move to native alpha silently."""
+
+    def _metadata(self, model):
+        return {
+            "model": model, "format": "png", "transparent": True,
+            "tolerance": 10, "edge_tolerance": 10,
+            "final_prompt": "An icon. Background: pure white (#FFFFFF).",
+        }
+
+    def test_retarget_to_nano_banana_3_is_refused(self, tmp_path):
+        with pytest.raises(ValueError, match="white background"):
+            plan_regeneration(
+                self._metadata("gemini-nano-banana-2.1"), _make_prompt_path(tmp_path),
+                raster_model="gemini-nano-banana-3", svg_model=None,
+            )
+
+    def test_sidecar_without_model_is_refused_on_the_default(self, tmp_path):
+        metadata = self._metadata("gemini-nano-banana-2.1")
+        del metadata["model"]
+        with pytest.raises(ValueError, match="--raster-model gemini-nano-banana-2.1"):
+            plan_regeneration(metadata, _make_prompt_path(tmp_path), raster_model=None, svg_model=None)
+
+    def test_recorded_model_keeps_the_white_key(self, tmp_path):
+        plan = plan_regeneration(
+            self._metadata("gemini-nano-banana-2.1"), _make_prompt_path(tmp_path),
+            raster_model=None, svg_model=None,
+        )
+        assert plan["model"] == "gemini-nano-banana-2.1"
+        assert plan["kwargs"]["transparent"] is True and plan["kwargs"]["edge_tolerance"] == 10
+
+    def test_native_transparency_sidecar_regenerates_on_nano_banana_3(self, tmp_path):
+        plan = plan_regeneration(
+            self._metadata("gemini-nano-banana-3"), _make_prompt_path(tmp_path),
+            raster_model="gemini-nano-banana-3", svg_model=None,
+        )
+        assert plan["model"] == "gemini-nano-banana-3" and plan["kwargs"]["transparent"] is True

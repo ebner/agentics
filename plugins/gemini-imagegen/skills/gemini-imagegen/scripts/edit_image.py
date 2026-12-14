@@ -9,6 +9,7 @@ Examples:
     python edit_image.py photo.png "Add a rainbow in the sky" edited.jpg
     python edit_image.py room.jpg "Change the sofa to red" room_edited.png --format png --transparent
     python edit_image.py portrait.png "Make it Van Gogh style" artistic.png --format png
+    python edit_image.py desk.png "Replace the mug with a terracotta mug" desk2.png --mask mug_mask.png
 
 Environment:
     GEMINI_API_KEY - Required API key
@@ -21,18 +22,53 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
-from PIL import Image
+from PIL import Image, ImageOps
 from google import genai
-from google.genai import types
 
 from generate_image import make_transparent
 from models import (
     API_VERSION,
+    ASPECT_RATIO_CHOICES,
     DEFAULT_MODEL,
+    IMAGE_SIZE_CHOICES,
     RASTER_MODEL_CHOICES,
+    THINKING_LEVEL_CHOICES,
+    background_for,
+    build_generate_config,
     default_size_for_model,
     extract_text_and_image,
+    image_part,
+    inline_image,
+    require_nano_banana_3,
+    sidecar_relative,
+    uses_white_key,
 )
+
+
+def build_mask_contents(input_path: str, mask_path: str, instruction: str) -> list:
+    """Build hard-mask edit contents: base image (BASE_IMAGE), mask (MASK), instruction.
+
+    The mask must be a PNG with the same EXIF-oriented width and height as the
+    base image; white pixels (> 127) are editable, black pixels are preserved.
+
+    Raises:
+        ValueError: If the mask is not a PNG or its size differs from the base image
+    """
+    with Image.open(input_path) as base, Image.open(mask_path) as mask:
+        if mask.format != "PNG":
+            raise ValueError(f"The mask must be a PNG file; {mask_path} is {mask.format}")
+        base_size = ImageOps.exif_transpose(base).size
+        if mask.size != base_size:
+            raise ValueError(
+                f"The mask is {mask.size[0]}x{mask.size[1]} but the base image is "
+                f"{base_size[0]}x{base_size[1]}; they must match"
+            )
+    base_bytes, base_mime = inline_image(input_path)
+    return [
+        image_part(base_bytes, base_mime, "BASE_IMAGE"),
+        image_part(Path(mask_path).read_bytes(), "image/png", "MASK"),
+        instruction,
+    ]
 
 
 def read_existing_prompt(input_path: str) -> dict | None:
@@ -72,6 +108,8 @@ def write_edit_prompt_sidecar(
     edge_tolerance: int,
     input_path: str,
     existing_metadata: dict | None = None,
+    mask_path: str | None = None,
+    thinking_level: str | None = None,
 ) -> str:
     """Write a .prompt sidecar file for an edited image.
 
@@ -87,6 +125,8 @@ def write_edit_prompt_sidecar(
         edge_tolerance: Edge tolerance used
         input_path: Path to the input image
         existing_metadata: Existing metadata from input image's .prompt file
+        mask_path: Hard-mask PNG path, if the edit used one
+        thinking_level: Thinking level if one was requested
 
     Returns:
         Path to the created .prompt file
@@ -105,9 +145,13 @@ def write_edit_prompt_sidecar(
     if transparent:
         lines.append(f"tolerance: {tolerance}")
         lines.append(f"edge_tolerance: {edge_tolerance}")
+    if thinking_level:
+        lines.append(f"thinking_level: {thinking_level}")
     lines.append(f"date: {datetime.now(timezone.utc).isoformat()}")
     lines.append('version: "1.0"')
-    lines.append(f"source_image: {input_path}")
+    lines.append(f"source_image: {sidecar_relative(input_path, prompt_path)}")
+    if mask_path:
+        lines.append(f"mask_image: {sidecar_relative(mask_path, prompt_path)}")
 
     # Preserve content and template from original if available
     if existing_metadata:
@@ -175,6 +219,8 @@ def edit_image(
     transparent: bool = False,
     tolerance: int = 0,
     edge_tolerance: int = 0,
+    mask_path: str | None = None,
+    thinking_level: str | None = None,
 ) -> str | None:
     """Edit an existing image based on text instructions.
 
@@ -186,17 +232,22 @@ def edit_image(
         aspect_ratio: Output aspect ratio
         image_size: Output resolution
         output_format: Output format (png, jpg, webp)
-        transparent: Whether to convert white background to transparent
+        transparent: Transparent background: native RGBA on Nano Banana 3
+            (an RGBA input keeps its alpha), white-to-transparent conversion
+            on every other model
         tolerance: Color tolerance for white detection (0-255)
         edge_tolerance: Edge expansion tolerance (0 = disabled)
+        mask_path: Binary PNG mask for a hard-mask edit (Nano Banana 3 only)
+        thinking_level: minimal, medium or high (models in models.THINKING_LEVELS)
 
     Returns:
         Any text response from the model, or None
 
     Raises:
-        ValueError: If transparent is True but format is not PNG
+        ValueError: If transparent is True but format is not PNG, an option is
+            not supported by the model, or the mask is invalid
         EnvironmentError: If GEMINI_API_KEY is not set
-        FileNotFoundError: If input image doesn't exist
+        FileNotFoundError: If input image or mask doesn't exist
         RuntimeError: If no image is generated
     """
     # Validate transparency requires PNG
@@ -209,38 +260,39 @@ def edit_image(
     # Pro defaults to 2K when no explicit size was given (same cost as 1K)
     image_size = default_size_for_model(model, image_size)
 
+    if mask_path:
+        require_nano_banana_3(model, "Hard-mask editing (--mask)")
+
+    config = build_generate_config(
+        model,
+        aspect_ratio=aspect_ratio,
+        image_size=image_size,
+        background=background_for(model, transparent),
+        thinking_level=thinking_level,
+    )
+
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         raise EnvironmentError("GEMINI_API_KEY environment variable not set")
 
     if not os.path.exists(input_path):
         raise FileNotFoundError(f"Input image not found: {input_path}")
+    if mask_path and not os.path.exists(mask_path):
+        raise FileNotFoundError(f"Mask image not found: {mask_path}")
+
+    if mask_path:
+        contents = build_mask_contents(input_path, mask_path, instruction)
+    else:
+        contents = [instruction, Image.open(input_path)]
 
     client = genai.Client(api_key=api_key, http_options={"api_version": API_VERSION})
-
-    # Load input image
-    input_image = Image.open(input_path)
 
     # Read existing prompt metadata if available
     existing_metadata = read_existing_prompt(input_path)
 
-    # Build config
-    config_kwargs = {"response_modalities": ["TEXT", "IMAGE"]}
-
-    image_config_kwargs = {}
-    if aspect_ratio:
-        image_config_kwargs["aspect_ratio"] = aspect_ratio
-    if image_size:
-        image_config_kwargs["image_size"] = image_size
-
-    if image_config_kwargs:
-        config_kwargs["image_config"] = types.ImageConfig(**image_config_kwargs)
-
-    config = types.GenerateContentConfig(**config_kwargs)
-
     response = client.models.generate_content(
         model=model,
-        contents=[instruction, input_image],
+        contents=contents,
         config=config,
     )
 
@@ -260,8 +312,8 @@ def edit_image(
         img_bytes.seek(0)
         pil_image = Image.open(img_bytes)
 
-    # Apply transparency conversion if requested
-    if transparent:
+    # Nano Banana 3 already returned native alpha; other models get the white key
+    if uses_white_key(model, transparent):
         pil_image = make_transparent(pil_image, tolerance, edge_tolerance)
 
     image = pil_image
@@ -293,6 +345,8 @@ def edit_image(
         edge_tolerance=edge_tolerance,
         input_path=input_path,
         existing_metadata=existing_metadata,
+        mask_path=mask_path,
+        thinking_level=thinking_level,
     )
 
     return text_response
@@ -318,14 +372,26 @@ def main():
     parser.add_argument(
         "--aspect",
         "-a",
-        choices=["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"],
-        help="Output aspect ratio",
+        choices=ASPECT_RATIO_CHOICES,
+        help="Output aspect ratio (1:4, 4:1, 1:8, 8:1 not on the pro model)",
     )
     parser.add_argument(
         "--size",
         "-s",
-        choices=["1K", "2K", "4K"],
-        help="Output resolution (default: 1K; pro model defaults to 2K)",
+        choices=IMAGE_SIZE_CHOICES,
+        help="Output resolution (default: 1K; pro model defaults to 2K; 8K is "
+        "gemini-nano-banana-3 only)",
+    )
+    parser.add_argument(
+        "--mask",
+        metavar="MASK_PNG",
+        help="Binary PNG mask, same size as the input: edits stay inside the white "
+        "pixels (gemini-nano-banana-3 only)",
+    )
+    parser.add_argument(
+        "--thinking",
+        choices=THINKING_LEVEL_CHOICES,
+        help="Thinking level (model default when omitted; see the model table in SKILL.md)",
     )
     parser.add_argument(
         "--format",
@@ -338,7 +404,8 @@ def main():
         "--transparent",
         "-t",
         action="store_true",
-        help="Convert white background to transparent (requires PNG format)",
+        help="Transparent background (requires PNG format): native alpha on "
+        "gemini-nano-banana-3, white-to-transparent conversion on other models",
     )
     parser.add_argument(
         "--tolerance",
@@ -369,6 +436,8 @@ def main():
             transparent=args.transparent,
             tolerance=args.tolerance,
             edge_tolerance=args.edge_tolerance,
+            mask_path=args.mask,
+            thinking_level=args.thinking,
         )
 
         print(f"Edited image saved to: {args.output}")
