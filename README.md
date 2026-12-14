@@ -12,6 +12,7 @@ A collection of advanced Claude Code plugins for research, content generation, a
 /plugin install deep-research@agentics
 /plugin install gemini-imagegen@agentics
 /plugin install conductor@agentics
+/plugin install socratic-tutor@agentics
 ```
 
 ## Security and cost
@@ -30,6 +31,11 @@ before you install it:
   runs in its sandbox with writes confined to the project and network off. conductor never
   commits to your branch or pushes. The plugin's README describes its safety model in detail.
   Fan-out mode starts many agents in parallel.
+- **socratic-tutor** writes one progress file per topic under the agent's home directory (for
+  Claude Code, `~/.claude/socratic-tutor/`). It runs your exercise solutions with the language's
+  standard interpreter or test runner, and asks before installing packages, using the network, or
+  running anything that writes outside the exercise's directory. It may search the web to
+  fact-check material before teaching it.
 
 Report a security problem through this repository's private vulnerability reporting (the
 **Security** tab), not through a public issue.
@@ -68,6 +74,15 @@ five-part spec + structured report contract, a cross-backend escalation ladder, 
 review on both ends, a project-agnostic build/test gate discovered from the target project's
 own config, and an append-only run ledger that lets an interrupted run continue with `--resume`.
 Replaces the former codex-orchestration plugin.
+
+### socratic-tutor
+
+A strict Socratic tutor that teaches a topic to mastery: a diagnostic, a 0-5 skill map with
+evidence-based levels, one question at a time, spaced review scheduled across days, and a final
+assessment. Progress is saved per topic, courses can be built from your own code or documents,
+and exercise solutions are checked by running them. The skill is a portable `SKILL.md` that also
+runs in Hermes Agent, OpenClaw and Codex CLI. Adapted from Jane Street's `socratic-tutor` skill
+(MIT).
 
 ## License
 
