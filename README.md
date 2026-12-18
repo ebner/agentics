@@ -14,6 +14,7 @@ A collection of advanced Claude Code plugins for research, content generation, a
 /plugin install conductor@agentics
 /plugin install socratic-tutor@agentics
 /plugin install patchday@agentics
+/plugin install sketch-comics@agentics
 ```
 
 ## Security and cost
@@ -43,6 +44,9 @@ before you install it:
   tags, releases and deploys only through your repository's own scripts and workflows, and it
   asks first unless your request already asked for that step (see its README for the full
   list of confirmation points).
+- **sketch-comics** renders drawings locally with no network access. On first use it installs
+  its pinned npm packages (install scripts disabled) into the plugin directory; PNG/PDF export
+  asks before downloading Chromium (about 170 MB) if no Chrome is installed.
 
 Report a security problem through this repository's private vulnerability reporting (the
 **Security** tab), not through a public issue.
@@ -103,6 +107,18 @@ the project's own gates plus fresh scans of the built images, and finishes with 
 release through the repository's own release and deploy path. Detects pnpm, npm, yarn, bun,
 Maven, Gradle, uv, poetry, pip, Go, Cargo and Docker/compose, and checks GitHub Actions
 workflows for actions not pinned to a commit SHA.
+
+### sketch-comics
+
+Original hand-drawn stick-figure comics, illustrations, diagrams and charts in a minimalist
+webcomic (xkcd-like) style. Claude writes a JSON scene description and a bundled renderer
+draws it as editable SVG with a consistent hand-drawn wobble and hand lettering that covers
+European Latin letters, with PNG/PDF export. It supports single panels and multi-panel strips,
+flowcharts, line/scatter/bar charts with annotations, a per-project cast file that keeps
+characters consistent, and illustrated long-form stories as Markdown + SVG and self-contained
+HTML. Output is deterministic per seed, and the skill refuses to recreate existing comics or
+characters. The lettering font derives from Humor Sans, whose glyphs were taken from xkcd
+comics, so commercial use of the output is discouraged (see the plugin's README).
 
 ## License
 

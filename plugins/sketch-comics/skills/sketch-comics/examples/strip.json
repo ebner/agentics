@@ -1,0 +1,92 @@
+{
+  "title": "Estimates",
+  "altText": "Kim asks for an estimate and Ben says two days; Ada quietly translates that to six weeks, and six weeks later explains why.",
+  "seed": 11,
+  "panels": [
+    {
+      "elements": [
+        {
+          "type": "figure",
+          "who": "kim",
+          "x": 80,
+          "pose": "present"
+        },
+        {
+          "type": "figure",
+          "who": "ben",
+          "x": 220,
+          "facing": "left"
+        },
+        {
+          "type": "say",
+          "by": "kim",
+          "text": "How long will the login rewrite take?"
+        },
+        {
+          "type": "say",
+          "by": "ben",
+          "text": "Two days, tops!"
+        }
+      ]
+    },
+    {
+      "elements": [
+        {
+          "type": "prop",
+          "kind": "chair",
+          "x": 150
+        },
+        {
+          "type": "prop",
+          "kind": "desk",
+          "x": 205
+        },
+        {
+          "type": "prop",
+          "kind": "laptop",
+          "x": 210,
+          "y": 240
+        },
+        {
+          "type": "figure",
+          "who": "ada",
+          "x": 150,
+          "pose": "type"
+        },
+        {
+          "type": "say",
+          "by": "ada",
+          "text": "So, six weeks."
+        }
+      ]
+    },
+    {
+      "narration": "Six weeks later",
+      "elements": [
+        {
+          "type": "figure",
+          "who": "ben",
+          "x": 80,
+          "pose": "slump"
+        },
+        {
+          "type": "figure",
+          "who": "ada",
+          "x": 225,
+          "facing": "left",
+          "pose": "shrug"
+        },
+        {
+          "type": "say",
+          "by": "ben",
+          "text": "How did you know?"
+        },
+        {
+          "type": "say",
+          "by": "ada",
+          "text": "\"Two days\" means nobody has opened the code yet."
+        }
+      ]
+    }
+  ]
+}

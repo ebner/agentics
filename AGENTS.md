@@ -168,8 +168,9 @@ against this rule and kept, because each one's ordering is load-bearing: conduct
 pipeline (a later stage consumes an earlier stage's artifact — RUN CONFIG, the approved plan, the
 per-unit snapshot), the fanout worktree steps (branch checkout must precede edits, which must precede
 the diff the report is built from), deep-research's STEP 0–9 (each phase consumes the previous
-phase's output, and the saturation test governs the loop), and gemini-imagegen's script recipes
-(deterministic CLI invocations where the argument order is the contract). Re-audit a sequence when
+phase's output, and the saturation test governs the loop), gemini-imagegen's script recipes
+(deterministic CLI invocations where the argument order is the contract), and sketch-comics'
+render → resolve warnings → read the PNG check (each step reads the previous step's output). Re-audit a sequence when
 you touch it; do not treat these as exempt in perpetuity.
 
 ### Verbosity and deliverable length
@@ -326,6 +327,15 @@ If the venv doesn't exist yet, run any script via `run.sh` first to create it, o
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
+```
+
+Node-based plugins (sketch-comics) keep a `package.json` and `package-lock.json` in the skill
+directory and test with `node:test`:
+
+```bash
+cd plugins/sketch-comics/skills/sketch-comics
+npm ci --ignore-scripts
+npm test
 ```
 
 ## Installation

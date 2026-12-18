@@ -1,0 +1,11 @@
+{
+  "name": "sketch-comics",
+  "version": "1.0.0",
+  "description": "Original hand-drawn stick-figure comics, illustrations, diagrams and charts in a minimalist webcomic (xkcd-like) style — editable SVG with PNG/PDF export, consistent characters from a project cast file, and illustrated long-form stories as Markdown + SVG and self-contained HTML",
+  "author": {
+    "name": "Hannes Ebner"
+  },
+  "repository": "https://github.com/ebner/agentics",
+  "license": "MIT",
+  "keywords": ["comics", "stick-figures", "xkcd-style", "svg", "illustration", "hand-drawn", "charts", "diagrams", "storytelling"]
+}

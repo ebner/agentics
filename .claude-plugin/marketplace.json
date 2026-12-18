@@ -28,6 +28,11 @@
       "name": "patchday",
       "source": "./plugins/patchday",
       "description": "Security patch day for any stack — triage and merge Dependabot/Renovate PRs, find the CVE fixes no PR covers (dev dependencies, stale pins, lagging base images, end-of-life lines), verify with the project's own gates, then cut and deploy a hotfix release"
+    },
+    {
+      "name": "sketch-comics",
+      "source": "./plugins/sketch-comics",
+      "description": "Original hand-drawn stick-figure comics, illustrations, diagrams and charts in a minimalist webcomic (xkcd-like) style — editable SVG with PNG/PDF export, consistent characters from a project cast file, and illustrated long-form stories as Markdown + SVG and self-contained HTML"
     }
   ]
 }
