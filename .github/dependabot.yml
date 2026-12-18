@@ -4,6 +4,10 @@ updates:
     directory: /plugins/gemini-imagegen/skills/gemini-imagegen
     schedule:
       interval: weekly
+  - package-ecosystem: npm
+    directory: /plugins/sketch-comics/skills/sketch-comics
+    schedule:
+      interval: weekly
   - package-ecosystem: github-actions
     directory: /
     schedule:

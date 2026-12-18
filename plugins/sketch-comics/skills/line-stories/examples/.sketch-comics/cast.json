@@ -1,0 +1,6 @@
+{
+  "characters": {
+    "pip": { "name": "Pip", "hair": "short", "line": { "body": "normal", "hair": "tuft", "nose": "button" }, "notes": "curious, impatient, always walking somewhere" },
+    "ola": { "name": "Ola", "hair": "bun", "line": { "body": "short", "hair": "bun" }, "notes": "small, practical, fixes things" }
+  }
+}

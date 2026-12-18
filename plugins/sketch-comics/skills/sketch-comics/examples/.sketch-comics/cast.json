@@ -1,0 +1,7 @@
+{
+  "characters": {
+    "ada": { "name": "Ada", "hair": "long", "notes": "lead engineer; dry, unimpressed, usually right" },
+    "ben": { "name": "Ben", "hat": "cap", "glasses": "round", "notes": "intern; eager, overconfident" },
+    "kim": { "name": "Kim", "hair": "bun", "tie": true, "notes": "manager; speaks in roadmap" }
+  }
+}

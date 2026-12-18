@@ -1,0 +1,29 @@
+FONTLOG for Stickfolk Sans
+==========================
+
+Stickfolk Sans is a Modified Version of Humor Sans (Copyright (c) 2009, Michael Ciuffo,
+with Reserved Font Name Humor-Sans), released under the SIL Open Font License 1.1 (see
+OFL.txt). As the OFL requires for Modified Versions, it does not use the Reserved Font Name.
+
+Source: fonts/source/Humor-Sans.ttf, unmodified, as packaged by Debian (fonts-humor-sans 1.0-4,
+SHA-256 2ded6a27448c9ed30aaff177744e2bcf1e52e0aab018b2a8be64565df633318f).
+
+Build: scripts/build-font.mjs (run `npm run build-font`).
+
+Provenance
+----------
+Humor Sans's creator announced in 2009 that the font "was made with characters from the
+comics", i.e. from Randall Munroe's hand lettering in xkcd (licensed CC BY-NC 2.5).
+The OFL grant comes from the font's maker and may not cover those letter shapes.
+Commercial use of output lettered with this font is therefore discouraged; see the
+plugin README.
+
+Changes from Humor Sans
+-----------------------
+2026-12-18  1.000
+- Renamed to Stickfolk Sans; converted to CFF-flavoured OpenType.
+- Added the Latin-1 Supplement letters, Latin Extended-A (except ŉ Ŋ ŋ ſ), Ș ș Ț ț ẞ and
+  the punctuation ¡ ¿ « » ‹ › „ ‚ — … · • ° × ¹ ² ³ ´ ¨, no-break space.
+- Every added glyph is composed from strokes of the original glyphs: accents from ` ^ ~ - . ,
+  and small O/U shapes, ligatures (Æ Œ ß) from two letters, bars and slashes from - and /.
+- Not included: Þ þ ÷ (no source strokes to compose them from).

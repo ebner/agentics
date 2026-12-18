@@ -1,0 +1,33 @@
+{
+  "altText": "Ben proudly announces a green build; Ada asks whether he fixed the code or deleted the tests.",
+  "seed": 3,
+  "panels": [
+    {
+      "elements": [
+        {
+          "type": "figure",
+          "who": "ben",
+          "x": 120,
+          "pose": "cheer"
+        },
+        {
+          "type": "figure",
+          "who": "ada",
+          "x": 300,
+          "facing": "left",
+          "pose": "think"
+        },
+        {
+          "type": "say",
+          "by": "ben",
+          "text": "The build is finally green!"
+        },
+        {
+          "type": "say",
+          "by": "ada",
+          "text": "Did you fix the code or delete the tests?"
+        }
+      ]
+    }
+  ]
+}
