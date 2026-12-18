@@ -1,0 +1,75 @@
+{
+  "title": "The Gap",
+  "altText": "A line character walks along until the line breaks open in front of him; a hand draws a bridge and he crosses it.",
+  "seed": 3,
+  "scenes": [
+    {
+      "actors": {
+        "pip": {
+          "x": 100,
+          "body": "normal",
+          "hair": "tuft",
+          "nose": "button"
+        }
+      },
+      "actions": [
+        {
+          "do": "draw-line",
+          "hand": true
+        },
+        {
+          "do": "rise",
+          "actor": "pip",
+          "caption": "Pip rises out of the line."
+        },
+        {
+          "do": "walk",
+          "actor": "pip",
+          "to": 310
+        },
+        {
+          "do": "gap",
+          "from": 360,
+          "to": 500,
+          "id": "gap",
+          "with": "previous"
+        },
+        {
+          "do": "emote",
+          "actor": "pip",
+          "symbol": "?",
+          "caption": "The line breaks open."
+        },
+        {
+          "do": "say",
+          "actor": "pip",
+          "words": 3
+        },
+        {
+          "do": "wait",
+          "dur": 0.4
+        },
+        {
+          "do": "draw",
+          "object": "bridge",
+          "x": 430,
+          "w": 150,
+          "id": "bridge",
+          "hand": true,
+          "caption": "A hand draws a bridge."
+        },
+        {
+          "do": "walk",
+          "actor": "pip",
+          "to": 570
+        },
+        {
+          "do": "pose",
+          "actor": "pip",
+          "arms": "cheer",
+          "caption": "Across!"
+        }
+      ]
+    }
+  ]
+}

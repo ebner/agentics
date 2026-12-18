@@ -1,0 +1,140 @@
+{
+  "title": "Up and Over",
+  "altText": "Two short scenes: a wall rises in front of Ola and the line turns it into steps; then a hand draws a balloon, Pip climbs a ladder to reach it, and the hand takes it back.",
+  "seed": 7,
+  "scenes": [
+    {
+      "background": "#c0392b",
+      "actors": {
+        "ola": {
+          "who": "ola",
+          "x": 90
+        }
+      },
+      "actions": [
+        {
+          "do": "walk",
+          "actor": "ola",
+          "to": 250
+        },
+        {
+          "do": "morph",
+          "object": "wall",
+          "x": 330,
+          "h": 100,
+          "id": "wall",
+          "with": "previous",
+          "at": 0.8
+        },
+        {
+          "do": "emote",
+          "actor": "ola",
+          "symbol": "!",
+          "caption": "A wall rises from the line."
+        },
+        {
+          "do": "pose",
+          "actor": "ola",
+          "arms": "hips",
+          "lean": -6
+        },
+        {
+          "do": "unmorph",
+          "id": "wall"
+        },
+        {
+          "do": "morph",
+          "object": "steps",
+          "x": 390,
+          "w": 200,
+          "h": 60,
+          "id": "steps",
+          "caption": "Ola asks nicely; it becomes steps."
+        },
+        {
+          "do": "pose",
+          "actor": "ola",
+          "arms": "down",
+          "lean": 0
+        },
+        {
+          "do": "walk",
+          "actor": "ola",
+          "to": 560
+        }
+      ]
+    },
+    {
+      "background": "#16a085",
+      "actors": {
+        "pip": {
+          "who": "pip",
+          "x": 120
+        }
+      },
+      "actions": [
+        {
+          "do": "draw",
+          "object": "balloon",
+          "x": 470,
+          "y": 150,
+          "id": "balloon",
+          "hand": true,
+          "caption": "A balloon is drawn in the air."
+        },
+        {
+          "do": "walk",
+          "actor": "pip",
+          "to": 400
+        },
+        {
+          "do": "morph",
+          "object": "ladder",
+          "x": 400,
+          "h": 150,
+          "id": "ladder"
+        },
+        {
+          "do": "climb",
+          "actor": "pip",
+          "height": 85,
+          "caption": "Pip climbs."
+        },
+        {
+          "do": "pose",
+          "actor": "pip",
+          "arms": "reach",
+          "look": 10
+        },
+        {
+          "do": "erase",
+          "id": "balloon",
+          "hand": true,
+          "caption": "The hand takes the balloon back."
+        },
+        {
+          "do": "emote",
+          "actor": "pip",
+          "symbol": "?!"
+        },
+        {
+          "do": "climb",
+          "actor": "pip",
+          "height": 0
+        },
+        {
+          "do": "unmorph",
+          "id": "ladder"
+        },
+        {
+          "do": "write",
+          "text": "The end",
+          "x": 200,
+          "y": 90,
+          "size": 48,
+          "caption": "The end."
+        }
+      ]
+    }
+  ]
+}

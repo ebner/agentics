@@ -8,7 +8,8 @@ description: >
   strip or gag panel, a stick-figure illustration, a hand-drawn or sketchy chart, graph,
   flowchart or diagram, an illustrated story or explainer with stick figures, or a
   recurring cast of stick-figure characters. Not for manga, painted or detailed
-  illustrations, photos, or precise technical diagrams (Mermaid, Graphviz).
+  illustrations, photos, precise technical diagrams (Mermaid, Graphviz), or animation
+  (single-line animation is the line-stories skill; other animation is not supported).
 allowed-tools:
   - Read
   - Write

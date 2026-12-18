@@ -51,8 +51,10 @@ jobs:
         with:
           node-version: "22"
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      # The PNG export test runs only when Chromium is present; install it so CI covers export.
+      # The PNG and video export tests run only when Chromium and ffmpeg are present; install
+      # both so CI covers export.
       - run: node node_modules/playwright-core/cli.js install --with-deps chromium
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm test
 
   patchday-tests:

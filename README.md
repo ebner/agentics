@@ -44,9 +44,10 @@ before you install it:
   tags, releases and deploys only through your repository's own scripts and workflows, and it
   asks first unless your request already asked for that step (see its README for the full
   list of confirmation points).
-- **sketch-comics** renders drawings locally with no network access. On first use it installs
-  its pinned npm packages (install scripts disabled) into the plugin directory; PNG/PDF export
-  asks before downloading Chromium (about 170 MB) if no Chrome is installed.
+- **sketch-comics** renders drawings and animations locally with no network access. On first
+  use it installs its pinned npm packages (install scripts disabled) into the plugin directory;
+  PNG/PDF export asks before downloading Chromium (about 170 MB) if no Chrome is installed, and
+  MP4/GIF export runs your installed ffmpeg.
 
 Report a security problem through this repository's private vulnerability reporting (the
 **Security** tab), not through a public issue.
@@ -118,7 +119,15 @@ flowcharts, line/scatter/bar charts with annotations, a per-project cast file th
 characters consistent, and illustrated long-form stories as Markdown + SVG and self-contained
 HTML. Output is deterministic per seed, and the skill refuses to recreate existing comics or
 characters. The lettering font derives from Humor Sans, whose glyphs were taken from xkcd
-comics, so commercial use of the output is discouraged (see the plugin's README).
+comics, so commercial use of the comics is discouraged (see the plugin's README).
+
+A second skill, **line-stories**, makes single-line animations in the style of the Italian
+series La Linea: one white line on a solid colour is the ground, an original character and
+every object. The line breaks open, ends, or morphs into stairs, ladders and bridges; a
+line-drawn hand draws fixes; characters talk in scribble. Output is an animated SVG, MP4/GIF
+and a captioned storyboard, from short gags to multi-scene episodes; lettering uses the
+OFL single-stroke font Relief SingleLine, and the skill never uses the series' character,
+name, music or voice.
 
 ## License
 

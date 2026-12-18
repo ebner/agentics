@@ -171,7 +171,8 @@ A cast file keeps characters looking the same across comics:
 
 Fields: `name`, `notes` (personality, for writing), `hair`, `hairColor`, `hat`, `hatColor`,
 `glasses`, `beard`, `tie`, `tieColor`, `skirt`, `skirtColor`, `height` (0.4-1.6, multiplies
-`scale`), `color`, `holding`, `headFill`, `itemColor`. Use the character with
+`scale`), `color`, `holding`, `headFill`, `itemColor`, and `line` (the character's look in
+single-line animations; see the line-stories skill). Use the character with
 `{"type": "figure", "who": "ada", "x": 100}`.
 
 The renderer uses, in this order: `--cast <file>`, the scene's `cast` key, or the first

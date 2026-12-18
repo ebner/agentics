@@ -8,14 +8,15 @@ import { HAIR, HATS, GLASSES, HELD } from './figure.mjs';
 export const CAST_FILE = join('.sketch-comics', 'cast.json');
 
 // Names that identify existing comic characters: rejected outright.
-const RESERVED = ['cueball', 'black hat', 'white hat', 'beret guy', 'hairbun', 'knit cap', 'little bobby tables', 'bobby tables', 'randall munroe', 'xkcd'];
+const RESERVED = ['cueball', 'black hat', 'white hat', 'beret guy', 'hairbun', 'knit cap', 'little bobby tables', 'bobby tables', 'randall munroe', 'xkcd',
+  'mr linea', 'mr. linea', 'osvaldo cavandoli', 'cavandoli'];
 // Common first names that are also existing characters' names: allowed, with a warning.
-const CAUTION = ['megan', 'ponytail', 'hairy', 'danish'];
+const CAUTION = ['megan', 'ponytail', 'hairy', 'danish', 'linea', 'la linea'];
 
 const FIELDS = {
   name: 'string', notes: 'string', hair: HAIR, hairColor: 'string', hat: HATS, hatColor: 'string', glasses: GLASSES,
   beard: 'boolean', tie: 'boolean', tieColor: 'string', skirt: 'boolean', skirtColor: 'string',
-  height: 'number', color: 'string', holding: HELD, headFill: 'string', itemColor: 'string',
+  height: 'number', color: 'string', holding: HELD, headFill: 'string', itemColor: 'string', line: 'object',
 };
 
 export function checkCharacter(id, c) {

@@ -1,11 +1,25 @@
 {
   "name": "sketch-comics",
-  "version": "1.0.0",
-  "description": "Original hand-drawn stick-figure comics, illustrations, diagrams and charts in a minimalist webcomic (xkcd-like) style — editable SVG with PNG/PDF export, consistent characters from a project cast file, and illustrated long-form stories as Markdown + SVG and self-contained HTML",
+  "version": "1.1.0",
+  "description": "Hand-drawn comics and line animation: original stick-figure comics, illustrations, diagrams and charts in a minimalist webcomic (xkcd-like) style as editable SVG with PNG/PDF export and illustrated long-form stories, plus single-line animations in the style of La Linea as animated SVG, MP4/GIF and storyboards",
   "author": {
     "name": "Hannes Ebner"
   },
   "repository": "https://github.com/ebner/agentics",
   "license": "MIT",
-  "keywords": ["comics", "stick-figures", "xkcd-style", "svg", "illustration", "hand-drawn", "charts", "diagrams", "storytelling"]
+  "keywords": [
+    "comics",
+    "stick-figures",
+    "xkcd-style",
+    "svg",
+    "illustration",
+    "hand-drawn",
+    "charts",
+    "diagrams",
+    "storytelling",
+    "animation",
+    "single-line",
+    "la-linea-style",
+    "storyboard"
+  ]
 }

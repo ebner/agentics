@@ -169,8 +169,9 @@ pipeline (a later stage consumes an earlier stage's artifact — RUN CONFIG, the
 per-unit snapshot), the fanout worktree steps (branch checkout must precede edits, which must precede
 the diff the report is built from), deep-research's STEP 0–9 (each phase consumes the previous
 phase's output, and the saturation test governs the loop), gemini-imagegen's script recipes
-(deterministic CLI invocations where the argument order is the contract), and sketch-comics'
-render → resolve warnings → read the PNG check (each step reads the previous step's output). Re-audit a sequence when
+(deterministic CLI invocations where the argument order is the contract), and sketch-comics' and
+line-stories' render → resolve warnings → read the PNG check (each step reads the previous step's
+output). Re-audit a sequence when
 you touch it; do not treat these as exempt in perpetuity.
 
 ### Verbosity and deliverable length

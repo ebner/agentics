@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 export const NO_BROWSER = 'No Chromium available for PNG/PDF export. Run the skill\'s "install-browser" command once (downloads Chromium, about 170 MB), or install Google Chrome.';
 
-async function launch() {
+export async function launch() {
   const errors = [];
   for (const opts of [{}, { channel: 'chrome' }]) {
     try { return await chromium.launch(opts); } catch (e) { errors.push(e.message.split('\n')[0]); }
