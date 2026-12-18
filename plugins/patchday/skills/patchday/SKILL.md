@@ -65,8 +65,14 @@ recollection.
 
 ## Scripts
 
-Locate this skill's scripts directory once:
-`dirname "$(find ~/.claude -path '*/skills/patchday/scripts/detect-stack.sh' -print -quit 2>/dev/null)"`.
+Locate this skill's scripts directory once. When the harness shows this skill's base directory
+(a line such as "Base directory for this skill: …"), it is `<that directory>/scripts`. Otherwise
+take the newest version in the plugin cache: older versions stay there, and the first `find`
+match can be one of them, or the marketplace's source checkout, which need not be the installed
+version:
+`dirname "$(find ~/.claude/plugins/cache -path '*/patchday/*/skills/patchday/scripts/detect-stack.sh' 2>/dev/null | sort -V | tail -1)"`.
+Only when that prints nothing (a plugin loaded from a local directory), use the first match of
+`find ~/.claude -path '*/skills/patchday/scripts/detect-stack.sh' -print -quit`.
 Write the printed directory as an absolute path in place of `<scripts>` in every script command
 this skill and its reference files name; shell variables do not persist between Bash calls.
 `scripts/` without `<scripts>` always means the target repository's own scripts.
@@ -304,7 +310,9 @@ targeted reruns do not replace it. Then:
 - re-run the phase 2 scanners on the final tree and on **freshly built** images
   (`<scripts>/trivy-scan.sh image --local <ref>`: without `--local` the script pulls the tag
   and scans the registry's copy instead of your build), and show that only accepted exceptions
-  remain;
+  remain. The scan prints each image's `image created` date: a fresh build older than today
+  means a cached OS-upgrade layer was replayed (`reference/scanning.md` § 6), so the image does
+  not carry the current OS fixes;
 - smoke-test every changed service that CI does not start (proxies, monitoring, error
   tracking): start it locally with the repository's configuration on a private Docker network
   and check health and the behaviour the change touched.
