@@ -36,6 +36,13 @@ case "$IMG" in
   *) echo "trivy-scan: TRIVY_IMAGE must be pinned by digest (name@sha256:...): $IMG" >&2; exit 2 ;;
 esac
 mkdir -p "$CACHE" || exit 2
+# The scanner runs as the calling user; a cache that an earlier root run left behind cannot be
+# written, and Trivy fails late with "permission denied". Say so up front.
+if [[ ! -w "$CACHE" ]] || [[ -n "$(find "$CACHE" ! -user "$(id -u)" -print -quit 2>/dev/null)" ]]; then
+  echo "trivy-scan: $CACHE (or something in it) is not owned by you; an earlier run as root" \
+       "probably wrote it. Point TRIVY_CACHE at a fresh directory, or remove that one." >&2
+  exit 2
+fi
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/patchday-trivy.XXXXXX")" || { echo "trivy-scan: mktemp failed" >&2; exit 2; }
 [[ -n "$WORK" && -d "$WORK" ]] || { echo "trivy-scan: no work directory" >&2; exit 2; }
 trap 'rm -rf -- "$WORK"' EXIT

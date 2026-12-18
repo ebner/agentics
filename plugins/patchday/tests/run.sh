@@ -286,5 +286,15 @@ expect "trivy-scan fs lists only fixable findings" "$(grep ' run ' "$LOG")" "--i
 expect "trivy-scan fs --prod-only still scans" "$(grep ' run ' "$LOG")" " fs "
 reject "trivy-scan fs --prod-only drops development dependencies" "$(cat "$LOG")" "--include-dev-deps"
 
+# A cache the scanner cannot write (an earlier root run left it behind) fails early and clearly.
+if [[ "$(id -u)" -ne 0 ]]; then
+  BAD="$TMP/bad-cache"; mkdir -p "$BAD"; chmod 555 "$BAD"
+  : >"$LOG"; out="$(PATH="$STUB:$PATH" TRIVY_CACHE="$BAD" "$TS" image x:1 2>&1)" && rc=0 || rc=$?
+  chmod 755 "$BAD"
+  [[ $rc -eq 2 ]] && ok "trivy-scan stops on an unwritable cache" || fail "unwritable cache exit $rc"
+  expect "trivy-scan explains the cache problem" "$out" "TRIVY_CACHE at a fresh directory"
+  reject "trivy-scan runs nothing with an unwritable cache" "$(cat "$LOG")" "docker"
+fi
+
 echo "$PASS passed, $FAIL failed"
 [[ $FAIL -eq 0 ]]

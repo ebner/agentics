@@ -108,8 +108,13 @@ Prefer the technique with the smallest lockfile diff that fixes the finding.
   when it ships to production.
 - **Image OS packages:** add an upgrade layer to the final stage:
   `RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*`
-  (Debian/Ubuntu) or `RUN apk upgrade --no-cache` (Alpine). Distroless images have no
-  package manager: move the base digest instead.
+  (Debian/Ubuntu) or `RUN apk upgrade --no-cache` (Alpine). Declare a build argument that
+  changes with every build (the commit SHA or release id the CI already passes) right before
+  that step and use it in the `RUN`; otherwise the build cache replays the first build's layer
+  forever (§ 6). Distroless images have no package manager: move the base digest instead.
+  A binary the base image ships outside any package (for example `/usr/bin/pebble` in Ubuntu
+  26.04 images) is never reached by an upgrade; if the application does not run it, delete it in
+  the final stage.
 - **Release-age guards:** `pnpm install` honours `minimumReleaseAge`, Dependabot does not. When
   a fix is younger than the guard, take the newest fixed version that is old enough. An
   exact-version entry in the project's exclusion list (`minimumReleaseAgeExclude`) bypasses the
@@ -131,6 +136,13 @@ Prefer the technique with the smallest lockfile diff that fixes the finding.
   a framework bump, diff the framework classes the application customizes between the two
   versions (download both `-sources.jar` files) before changing application logic, and look
   for a new configuration method that replaces the old hook.
+- **A cached OS-upgrade layer ships the packages of the first build.** A `RUN apk upgrade` or
+  `apt-get upgrade` step with an unchanged instruction and parent is replayed from the build
+  cache, and CI builds with a persistent cache (`cache-from: type=gha`, `mode=max`) replay it on
+  every release. A mealer frontend image built a week after the step was added still had the
+  first build's busybox; the backend image was fresh only because a `GIT_SHA` build argument
+  preceded its step. Put a per-build argument before the step, and check the `image created`
+  date in the scan of a fresh build.
 - **Paired libraries:** some bumps only work together (a crypto provider and the library that
   bundles its sibling modules, a framework and its plugin). The repository's instruction files
   often record the pairs; check them before splitting a pair across releases.
