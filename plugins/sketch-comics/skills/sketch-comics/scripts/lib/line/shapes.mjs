@@ -32,8 +32,9 @@ export const SHAPES = {
     pts: (w, h) => {
       const n = 3, sw = w / (2 * n + 2), sh = h / n, out = [[-w / 2, 0]];
       for (let i = 0; i < n; i++) out.push([-w / 2 + sw * i, -sh * (i + 1)], [-w / 2 + sw * (i + 1), -sh * (i + 1)]);
-      out.push([w / 2 - sw * n, -h]);
-      for (let i = n - 1; i >= 0; i--) out.push([w / 2 - sw * (i + 1), -sh * i], [w / 2 - sw * i, -sh * i]);
+      // The way down mirrors the way up.
+      for (let i = n - 1; i >= 0; i--) out.push([w / 2 - sw * (i + 1), -sh * (i + 1)], [w / 2 - sw * i, -sh * (i + 1)]);
+      out.push([w / 2, 0]);
       return out;
     },
     surface: (x, w, h) => {

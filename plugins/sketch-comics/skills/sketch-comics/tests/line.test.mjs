@@ -259,3 +259,46 @@ test('video output goes into a folder that does not exist yet', { skip: !canVide
   assert.equal(r.status, 0, r.stderr);
   assert.ok(existsSync(target));
 });
+
+test('ids are checked by kind: erase a morph is refused with a pointer to unmorph', () => {
+  assert.throws(() => compileTimeline(scene([{ do: 'morph', object: 'hill', x: 300, id: 'h' }, { do: 'erase', id: 'h' }])), /"h" is a morph; use "unmorph"/);
+  assert.throws(() => compileTimeline(scene([{ do: 'close', id: 'nope' }])), /no gap, object or text with id "nope"/);
+  assert.doesNotThrow(() => compileTimeline(scene([{ do: 'draw', object: 'sun', x: 300, y: 150, id: 's' }, { do: 'erase', id: 's' }])));
+});
+
+test('the steps line matches its walking surface on both sides', async () => {
+  const { shapePolyline, shapeSurface } = await import('../scripts/lib/line/shapes.mjs');
+  const { pts } = shapePolyline('steps', { x: 0, y: 0, w: 200, h: 60 });
+  // The line's height at x: the highest horizontal tread covering x.
+  const lineHeight = (x) => Math.max(0, ...pts.slice(1).map((p, i) => [pts[i], p])
+    .filter(([a, b]) => a[1] === b[1] && Math.min(a[0], b[0]) < x && Math.max(a[0], b[0]) > x).map(([a]) => -a[1]));
+  for (const x of [-90, -60, -35, 0, 35, 60, 90]) assert.equal(lineHeight(x), shapeSurface('steps', x, 200, 60), `x = ${x}`);
+});
+
+test('the line opening under an actor that then falls is not a staging problem', () => {
+  const gapFall = compileTimeline(scene([{ do: 'gap', from: 50, to: 150 }, { do: 'fall', actor: 'a' }]));
+  assert.deepEqual(gapFall.warnings, []);
+  const stays = compileTimeline(scene([{ do: 'gap', from: 50, to: 150 }, { do: 'wait' }]));
+  assert.ok(stays.warnings.length > 0);
+});
+
+test('negative times and a zero speed are refused', () => {
+  assert.throws(() => compileTimeline({ scenes: [{ hold: -5 }] }), /"hold" must not be negative/);
+  assert.throws(() => compileTimeline(scene([{ do: 'wait', at: -5 }])), /"at" must not be negative/);
+  assert.throws(() => compileTimeline(scene([{ do: 'walk', actor: 'a', to: 200, speed: 0 }])), /"speed" must be greater than 0/);
+});
+
+test('a failing ffmpeg is reported as exportError and leaves no half-written video', { skip: !(await browserAvailable()) && 'needs Chromium' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'line-badff-'));
+  const bin = join(dir, 'bin');
+  spawnSync('mkdir', [bin]);
+  // A stand-in ffmpeg that answers -version but fails to encode.
+  writeFileSync(join(bin, 'ffmpeg'), '#!/bin/sh\n[ "$1" = "-version" ] && exit 0\ncat >/dev/null; echo "encoder exploded" >&2; exit 1\n', { mode: 0o755 });
+  writeFileSync(join(dir, 't.json'), JSON.stringify({ fps: 6, ...scene([{ do: 'wait', dur: 0.5 }]) }));
+  const r = spawnSync(process.execPath, [CLI, 'animate', join(dir, 't.json'), '--mp4'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.match(out.exportError, /ffmpeg failed: encoder exploded/);
+  assert.ok(existsSync(out.svg));
+  assert.ok(!existsSync(join(dir, 't.mp4')));
+});

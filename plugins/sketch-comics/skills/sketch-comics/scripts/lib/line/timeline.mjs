@@ -57,6 +57,7 @@ export function compileTimeline(input, { cast } = {}) {
     const where = `scene ${si + 1}`;
     if (!sc || typeof sc !== 'object' || Array.isArray(sc)) fail(where, 'must be an object');
     for (const k of ['duration', 'hold', 'ground']) if (sc[k] != null && !isNum(sc[k])) fail(where, `"${k}" must be a number`);
+    for (const k of ['duration', 'hold']) if (sc[k] < 0) fail(where, `"${k}" must not be negative`);
     if (sc.actors != null && (typeof sc.actors !== 'object' || Array.isArray(sc.actors))) fail(where, '"actors" must be an object: {"<id>": {"x": ...}}');
     if (sc.actions != null && !Array.isArray(sc.actions)) fail(where, '"actions" must be a list');
     const ground = sc.ground ?? input.ground ?? Math.round(H * 0.75);
@@ -82,6 +83,7 @@ export function compileTimeline(input, { cast } = {}) {
     const actions = [];
     let prev = null;
     let chainEnd = 0; // a sequential action starts when every earlier action has finished
+    const ids = new Map(); // id -> what it names, so close/unmorph/erase hit the right kind
     (sc.actions ?? []).forEach((ac, ai) => {
       const aw = `${where}, action ${ai + 1} (${ac?.do})`;
       if (!ac || !ACTION_NAMES.includes(ac.do)) fail(`${where}, action ${ai + 1}`, `unknown action "${ac?.do}" (known: ${ACTION_NAMES.join(', ')})`);
@@ -101,6 +103,18 @@ export function compileTimeline(input, { cast } = {}) {
       if (ac.do === 'gap' && !(isNum(ac.from) && isNum(ac.to) && ac.to > ac.from)) fail(aw, 'needs "from" < "to"');
       if (ac.do === 'end' && !isNum(ac.x)) fail(aw, 'needs a numeric "x" where the line ends');
       if (['close', 'unmorph', 'erase'].includes(ac.do) && !ac.id) fail(aw, 'needs the "id" of a gap, end or object');
+      if (ac.at != null && ac.at < 0) fail(aw, '"at" must not be negative');
+      if (ac.speed != null && !(ac.speed > 0)) fail(aw, '"speed" must be greater than 0');
+      const target = { close: ['gap', 'end'], unmorph: ['morph'], erase: ['draw', 'write'] }[ac.do];
+      if (target && ac.id) {
+        const kind = ids.get(ac.id);
+        if (!kind) fail(aw, `no gap, object or text with id "${ac.id}" before this action`);
+        if (!target.includes(kind)) {
+          const use = { gap: 'close', end: 'close', morph: 'unmorph', draw: 'erase', write: 'erase' }[kind];
+          fail(aw, `"${ac.id}" is a ${kind}; use "${use}" for it`);
+        }
+      }
+      if (['gap', 'end', 'morph', 'draw', 'write'].includes(ac.do) && ac.id) ids.set(ac.id, ac.do);
       if (ac.do === 'write') {
         if (typeof ac.text !== 'string' || !isNum(ac.x) || !isNum(ac.y)) fail(aw, 'needs "text", "x" and "y"');
         if (ac.text.length > 200) fail(aw, '"text" is longer than 200 characters');
@@ -284,6 +298,8 @@ function stagingWarnings(scene) {
     const cuts = gapCuts(st, scene);
     for (const [id, A] of Object.entries(st.actors)) {
       if (!A.visible || A.rise <= 0 || A.lift !== 0) continue;
+      // An actor whose fall starts now (or already started) is not left standing.
+      if (scene.actions.some((f) => f.do === 'fall' && f.actor === id && f.start <= t + 1e-6)) continue;
       // Carried only by a finished, standing (not floating), walkable object.
       const supported = surfaceAt(st, A.x) !== 0 || [...st.objects.values()].some((o) => !o.ac.y && !o.erased && o.progress >= DONE
         && shapeSurface(o.ac.object, o.ac.flip ? o.ac.x - A.x : A.x - o.ac.x, o.ac.w, o.ac.h) != null);

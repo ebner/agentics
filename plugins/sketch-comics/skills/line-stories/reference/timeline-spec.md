@@ -74,10 +74,15 @@ Shared keys:
 | `caption` | Storyboard caption for the moment this action ends |
 | `storyboard: true` | Put this moment in the storyboard (if any action has it, only those are used) |
 
+| `id` | Name for a gap, object or text, used by `close`, `unmorph` and `erase` |
+
+Times must not be negative (`dur`, `at`, and a scene's `hold` and `duration`), and `speed`
+must be greater than 0. `close` takes the id of a `gap` or `end`, `unmorph` the id of a
+`morph`, and `erase` the id of a `draw` or `write`; each must come earlier in the scene.
+
 The storyboard shows at most 8 moments. Without `storyboard: true`, it uses the end of
 every action that is not `with: "previous"`, `wait` or `background`; when there are more
 than 8, captioned moments are kept first and the rest are filled evenly.
-| `id` | Name for a gap, object or text, used by `close`, `unmorph` and `erase` |
 
 | `do` | Keys | Default `dur` | Effect |
 |---|---|---|---|

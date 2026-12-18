@@ -9,7 +9,7 @@
 //   animate <timeline.json> [-o out.svg] [--mp4 [file]] [--gif [file]] [--storyboard [file]] [--fps N] [--no-loop] [--cast file]
 //   animate-check <timeline.json> [--cast file]
 //   install-browser
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, rmSync, statSync, existsSync } from 'node:fs';
 import { dirname, extname, resolve, join, basename } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -151,14 +151,20 @@ async function main() {
       if (args.mp4 || args.gif) {
         const mp4 = args.mp4 ? (args.mp4 === true ? swapExt(out, 'mp4') : resolve(args.mp4)) : null;
         const gif = args.gif ? (args.gif === true ? swapExt(out, 'gif') : resolve(args.gif)) : null;
-        for (const f of [mp4, gif]) if (f) mkdirSync(dirname(f), { recursive: true });
+        for (const f of [mp4, gif]) {
+          if (!f) continue;
+          if (existsSync(f) && statSync(f).isDirectory()) throw new Error(`${f} is a folder; give a file name ending in .mp4 or .gif`);
+          mkdirSync(dirname(f), { recursive: true });
+        }
         try {
           const v = await exportVideo(out, { mp4, gif, fps: tl.fps });
           if (v.mp4) result.mp4 = v.mp4;
           if (v.gif) result.gif = v.gif;
         } catch (e) {
-          if (e.code !== 'NO_BROWSER' && e.code !== 'NO_FFMPEG') throw e;
+          // The SVG and storyboard are written either way: report the failed video, and remove
+          // any half-written video file.
           result.exportError = e.message.split('\n')[0];
+          for (const f of [mp4, gif]) if (f && existsSync(f) && statSync(f).isFile()) rmSync(f);
         }
       }
     }

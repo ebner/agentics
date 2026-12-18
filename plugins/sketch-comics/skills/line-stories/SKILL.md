@@ -103,7 +103,7 @@ to any comic look. Write timeline files where the user asked, otherwise in an
 These steps run in order, because each needs the output of the one before:
 
 1. Run `animate` with `--storyboard` and the requested formats.
-2. Resolve every warning by changing the timeline and rendering again. Two warnings are
+2. Resolve every warning by changing the timeline and rendering again. Three warnings are
    reported instead of fixed: an animated SVG over 3 MB (deliver the MP4 as the main
    format), a character the font cannot draw that the user asked for, and "la linea" in
    text the user wrote in ordinary Italian. After 3 renders

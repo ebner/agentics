@@ -55,7 +55,8 @@ work is not. Before delivering any output, check it against this list:
    creator. Describing the style as "xkcd-like" in conversation with the user is fine.
 4. **Bundled lettering only.** SVG output is lettered only in the bundled Stickfolk Sans.
    Never add or reference another font, in particular the xkcd fonts from
-   ipython/xkcd-font (made from Randall Munroe's handwriting, CC BY-NC). Raster images
+   ipython/xkcd-font (licensed CC BY-NC, which rules out commercial use); the skill keeps
+   to its one bundled font. Raster images
    from the gemini-imagegen route draw their own lettering; rule 4 does not apply to
    them, rules 1-3 do.
 
