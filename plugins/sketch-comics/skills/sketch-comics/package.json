@@ -19,7 +19,7 @@
     "points-on-path": "0.2.1",
     "roughjs": "4.6.6",
     "subset-font": "2.10.0",
-    "svgpath": "2.6.0"
+    "svgpath": "2.7.3"
   },
   "devDependencies": {
     "fast-xml-parser": "5.12.1"
