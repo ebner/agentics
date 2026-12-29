@@ -13,7 +13,7 @@
     "build-font": "node scripts/build-font.mjs"
   },
   "dependencies": {
-    "marked": "18.4.2",
+    "marked": "18.4.4",
     "opentype.js": "2.0.2",
     "playwright-core": "1.66.1",
     "points-on-path": "0.2.1",
